@@ -447,18 +447,17 @@ export async function markMessagesRead(matchId: string, userId: string) {
     .is('read_at', null)
 }
 
+/** Unread messages per match. Throws when either read fails, so a dropped connection never reads as "all read". */
 export async function getUnreadCounts(userId: string): Promise<Record<string, number>> {
-  const { data } = await supabase
+  const matches = await supabase.from('matches').select('id').or(`user_a.eq.${userId},user_b.eq.${userId}`)
+  if (matches.error) throw matches.error
+  const { data, error } = await supabase
     .from('messages')
     .select('match_id')
     .neq('sender_id', userId)
     .is('read_at', null)
-    .in('match_id',
-      (await supabase.from('matches')
-        .select('id')
-        .or(`user_a.eq.${userId},user_b.eq.${userId}`)
-      ).data?.map((m: any) => m.id) ?? []
-    )
+    .in('match_id', matches.data?.map((m: any) => m.id) ?? [])
+  if (error) throw error
   const counts: Record<string, number> = {}
   data?.forEach((m: any) => { counts[m.match_id] = (counts[m.match_id] ?? 0) + 1 })
   return counts

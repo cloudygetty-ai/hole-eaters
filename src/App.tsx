@@ -37,6 +37,8 @@ import { ProfileInsightCard } from './components/ProfileInsight'
 import { PickedForYou, SecondChances } from './components/Discover'
 import { lockEnabled, checkPin, clearPin, watchBackground } from './lib/appLock'
 import { InstallPrompt } from './components/InstallPrompt'
+import { setUnreadBadge } from './lib/appBadge'
+import { takeLaunchFlag } from './lib/launchParams'
 import { StickerPicker } from './components/StickerPicker'
 import { isStickerUrl } from './lib/stickers'
 import { ProfileDetailsFields, ProfileDetailsView, type DetailsTheme } from './components/ProfileDetails'
@@ -2913,6 +2915,9 @@ function saveBlockedCopy(ids: Set<string>) {
   try { localStorage.setItem('he_blocked_ids', JSON.stringify([...ids])) } catch { /* private mode */ }
 }
 
+// Read before the first render: the "Go ghost" Home Screen shortcut opens /app?tab=map&ghost=1.
+const LAUNCHED_AS_GHOST = takeLaunchFlag('ghost')
+
 export default function App() {
   useEffect(() => { logPromoVisit() }, []) // ?src= links that skip the landing (signed-in visitors)
   const [user, setUser] = useState<User | null>(null)
@@ -3052,6 +3057,20 @@ export default function App() {
   const [showPassUndo, setShowPassUndo] = useState(false)
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({})
   const totalUnread = Object.values(unreadCounts).reduce((a, b) => a + b, 0)
+  // The chat on screen is being read as it arrives, so it never counts as unread.
+  const activeMatchId = activeMatch?.match.id ?? null
+  const activeMatchIdRef = useRef(activeMatchId)
+  useEffect(() => {
+    activeMatchIdRef.current = activeMatchId
+    if (activeMatchId) setUnreadCounts(prev => { if (!(activeMatchId in prev)) return prev; const next = { ...prev }; delete next[activeMatchId]; return next })
+  }, [activeMatchId])
+  // App icon badge = the Inbox count. Only once the real count has loaded, so a slow or failed load
+  // never wipes the badge the service worker set while the app was closed.
+  const unreadLoadedRef = useRef(false)
+  useEffect(() => {
+    if (user && unreadLoadedRef.current) void setUnreadBadge(totalUnread)
+    else if (authReady && !user) void setUnreadBadge(0)
+  }, [authReady, user, unreadCounts, totalUnread])
 
   // Check admin status
   useEffect(() => {
@@ -3123,8 +3142,19 @@ export default function App() {
   useEffect(() => {
     if (!user) return
 
-    // Fetch initial unread counts
-    getUnreadCounts(user.id).then(setUnreadCounts)
+    // Unread counts now, and again whenever the app comes back on screen: a sleeping phone or a suspended
+    // Home Screen app misses realtime messages, and chats may have been read on another device.
+    unreadLoadedRef.current = false
+    const loadUnread = () => getUnreadCounts(user.id)
+      .then(counts => {
+        if (activeMatchIdRef.current) delete counts[activeMatchIdRef.current]
+        unreadLoadedRef.current = true
+        setUnreadCounts(counts)
+      })
+      .catch(err => console.warn('[unread] load failed', err))
+    void loadUnread()
+    const onVisible = () => { if (document.visibilityState === 'visible') void loadUnread() }
+    document.addEventListener('visibilitychange', onVisible)
 
     // New like notification
     const likeSub = supabase.channel(`likes_notify_${user.id}`)
@@ -3161,11 +3191,13 @@ export default function App() {
         const isSticker = typeof msg.media_url === 'string' && msg.media_url.startsWith('/stickers/') && !msg.content
         notify(`${emoji} ${name}`, isSticker ? 'Sent you a 🍑 tap' : msg.content?.slice(0, 80) || 'Sent you a message', `msg_${msg.match_id}`, '/app?tab=inbox')
         // Update unread count
-        setUnreadCounts(prev => ({ ...prev, [msg.match_id]: (prev[msg.match_id] ?? 0) + 1 }))
+        if (msg.match_id !== activeMatchIdRef.current) setUnreadCounts(prev => ({ ...prev, [msg.match_id]: (prev[msg.match_id] ?? 0) + 1 }))
       })
       .subscribe()
 
     return () => {
+      unreadLoadedRef.current = false
+      document.removeEventListener('visibilitychange', onVisible)
       supabase.removeChannel(likeSub)
       supabase.removeChannel(msgSub)
     }
@@ -3196,6 +3228,14 @@ export default function App() {
       if (error) { console.error('[ghost] save failed', error); showError("Ghost Mode didn't save. Try again.") }
     })
   }, [isGhost, user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // "Go ghost" shortcut: switch Ghost Mode on only after the saved setting has loaded, so the load can't
+  // switch it back off and the effect above saves it like a tap on the toggle.
+  const ghostLaunchRef = useRef(LAUNCHED_AS_GHOST)
+  useEffect(() => {
+    if (!ghostLaunchRef.current || !user || !profileReady || !ghostLoadedRef.current) return
+    ghostLaunchRef.current = false
+    if (IS_PREMIUM) setIsGhost(true)
+  }, [user, profileReady, myProfile])
 
   // Join live presence while signed in; ghosts watch without being counted
   useEffect(() => {
