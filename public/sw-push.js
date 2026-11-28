@@ -2,6 +2,22 @@
 // Imported by the Workbox-generated service worker via importScripts.
 // Pushes are sent by the Supabase `notify` edge function (likes, taps, messages, views).
 
+// Unread chats on the app icon while the app is closed. The page owns the real count (src/lib/appBadge.ts
+// writes it here on every change and after each resume), so this only adds one per chat push in between.
+const BADGE_CACHE = 'he-badge'
+const BADGE_KEY = '/__he-badge-count'
+
+async function bumpUnreadBadge() {
+  if (!self.navigator.setAppBadge) return
+  try {
+    const cache = await caches.open(BADGE_CACHE)
+    const saved = await cache.match(BADGE_KEY)
+    const n = (Number(saved ? await saved.text() : 0) || 0) + 1
+    await cache.put(BADGE_KEY, new Response(String(n)))
+    await self.navigator.setAppBadge(n)
+  } catch { /* not installed or not allowed: no badge */ }
+}
+
 self.addEventListener('push', (event) => {
   if (!event.data) return
 
@@ -9,7 +25,8 @@ self.addEventListener('push', (event) => {
   try { payload = event.data.json() }
   catch { payload = { title: 'Hole Eaters', body: event.data.text() } }
 
-  const { title = 'Hole Eaters', body = '', icon = '/icons/icon-192.png', badge = '/icons/icon-192.png', tag, data = {} } = payload
+  // badge: the small status-bar icon on Android, which only uses the image's alpha, so it needs a cut-out shape
+  const { title = 'Hole Eaters', body = '', icon = '/icons/icon-192.png', badge = '/icons/badge-96.png', tag, data = {} } = payload
 
   event.waitUntil((async () => {
     // If the app is open and on screen, its own in-app toast already shows this; skip the duplicate.
@@ -25,6 +42,8 @@ self.addEventListener('push', (event) => {
       vibrate: [100, 50, 100],
       data,
     })
+    // Chat messages are tagged chat-<match id> by notify_on_message
+    if (typeof tag === 'string' && tag.startsWith('chat-')) await bumpUnreadBadge()
   })())
 })
 

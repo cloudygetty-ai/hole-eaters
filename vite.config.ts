@@ -19,8 +19,9 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
         importScripts: ['/sw-push.js'],
         // App routes get the app shell offline; the landing (/) is served from its own precached HTML.
+        // Workbox matches path + query, so /app?tab=inbox (notification taps, Home Screen shortcuts) needs the `\?`.
         navigateFallback: '/app.html',
-        navigateFallbackAllowlist: [/^\/app(\/|$)/],
+        navigateFallbackAllowlist: [/^\/app(\/|\?|$)/],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/xebwdvtaivqjwbwbzdpv\.supabase\.co\/.*/i,
