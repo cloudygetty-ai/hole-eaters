@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { stripMetadata } from './stripMetadata'
+import { attributionMeta } from './attribution'
 import type { ProfileDetails } from './profileDetails'
 
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config/supabasePublic'
@@ -33,6 +34,9 @@ export interface Profile {
   tz?: string | null
   notify_previews?: boolean // lock-screen alerts show names/previews; off = "You have new activity"
   anthem_url?: string | null // outbound music link card; validated by profiles_anthem_safe
+  // Invite rewards, merged in client-side from invite_perks_for (not profile columns)
+  spotlight?: boolean
+  founder?: boolean
 }
 
 export interface Match {
@@ -55,12 +59,13 @@ export interface Message {
 }
 
 // ─── Auth helpers ─────────────────────────────────────────────────────────────
+// Every account creation carries first-touch ad attribution into user_metadata (see lib/attribution).
 export async function signInAnon() {
-  return supabase.auth.signInAnonymously()
+  return supabase.auth.signInAnonymously({ options: { data: attributionMeta() } })
 }
 
 export async function signUp(email: string, password: string) {
-  return supabase.auth.signUp({ email, password })
+  return supabase.auth.signUp({ email, password, options: { data: attributionMeta() } })
 }
 
 export async function signIn(email: string, password: string) {
@@ -73,7 +78,7 @@ export async function signOut() {
 
 // ─── Email auth ──────────────────────────────────────────────────────────────
 export async function signUpEmail(email: string, password: string) {
-  return supabase.auth.signUp({ email, password })
+  return supabase.auth.signUp({ email, password, options: { data: attributionMeta() } })
 }
 
 export async function signInEmail(email: string, password: string) {
@@ -295,7 +300,7 @@ export async function signChatMedia(paths: string[]): Promise<Record<string, str
 export async function ensureUserId(): Promise<string | null> {
   const { data } = await supabase.auth.getSession()
   if (data.session?.user) return data.session.user.id
-  const { data: anon, error } = await supabase.auth.signInAnonymously()
+  const { data: anon, error } = await signInAnon()
   return error ? null : anon.user?.id ?? null
 }
 
@@ -303,9 +308,20 @@ export async function ensureUserId(): Promise<string | null> {
 export async function blockUser(blocked: string) {
   return supabase.from('blocks').upsert({ blocked }, { onConflict: 'blocker,blocked', ignoreDuplicates: true })
 }
-export async function getBlockedIds(): Promise<string[]> {
-  const { data } = await supabase.from('blocks').select('blocked')
+// null = couldn't read the list (offline, signed out); callers keep what they had instead of wiping it
+export async function getBlockedIds(): Promise<string[] | null> {
+  const { data, error } = await supabase.from('blocks').select('blocked')
+  if (error) return null
   return (data ?? []).map(r => r.blocked as string)
+}
+export async function unblockUser(blocked: string) {
+  return supabase.from('blocks').delete().eq('blocked', blocked)
+}
+// Names and faces for the Blocked people list (profiles are readable by any member)
+export async function getProfileCards(ids: string[]) {
+  if (!ids.length) return { data: [] as Pick<Profile, 'id' | 'name' | 'emoji' | 'color' | 'photo_url'>[], error: null }
+  const { data, error } = await supabase.from('profiles').select('id,name,emoji,color,photo_url').in('id', ids)
+  return { data: (data ?? []) as Pick<Profile, 'id' | 'name' | 'emoji' | 'color' | 'photo_url'>[], error }
 }
 
 // Ghost posts are stored without a sender, so nobody can unmask them through the API
@@ -431,18 +447,17 @@ export async function markMessagesRead(matchId: string, userId: string) {
     .is('read_at', null)
 }
 
+/** Unread messages per match. Throws when either read fails, so a dropped connection never reads as "all read". */
 export async function getUnreadCounts(userId: string): Promise<Record<string, number>> {
-  const { data } = await supabase
+  const matches = await supabase.from('matches').select('id').or(`user_a.eq.${userId},user_b.eq.${userId}`)
+  if (matches.error) throw matches.error
+  const { data, error } = await supabase
     .from('messages')
     .select('match_id')
     .neq('sender_id', userId)
     .is('read_at', null)
-    .in('match_id',
-      (await supabase.from('matches')
-        .select('id')
-        .or(`user_a.eq.${userId},user_b.eq.${userId}`)
-      ).data?.map((m: any) => m.id) ?? []
-    )
+    .in('match_id', matches.data?.map((m: any) => m.id) ?? [])
+  if (error) throw error
   const counts: Record<string, number> = {}
   data?.forEach((m: any) => { counts[m.match_id] = (counts[m.match_id] ?? 0) + 1 })
   return counts

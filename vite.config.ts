@@ -45,8 +45,9 @@ export default defineConfig({
         globIgnores: ['stickers/**', 'icons/icon-512.png', 'icons/maskable-512.png'],
         importScripts: ['/sw-push.js'],
         // App routes get the app shell offline; the landing (/) is served from its own precached HTML.
+        // Workbox matches path + query, so /app?tab=inbox (notification taps, Home Screen shortcuts) needs the `\?`.
         navigateFallback: '/app.html',
-        navigateFallbackAllowlist: [/^\/app(\/|$)/],
+        navigateFallbackAllowlist: [/^\/app(\/|\?|$)/],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/xebwdvtaivqjwbwbzdpv\.supabase\.co\/.*/i,
@@ -85,6 +86,7 @@ export default defineConfig({
         privacy: path.resolve(__dirname, 'privacy.html'),
         terms: path.resolve(__dirname, 'terms.html'),
         usc2257: path.resolve(__dirname, '2257.html'),
+        safety: path.resolve(__dirname, 'safety.html'),
       },
     },
   },
