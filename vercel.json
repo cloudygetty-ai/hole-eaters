@@ -32,6 +32,10 @@
     {
       "source": "/guidelines",
       "destination": "/guidelines.html"
+    },
+    {
+      "source": "/acceptable-use",
+      "destination": "/acceptable-use.html"
     }
   ],
   "redirects": [
