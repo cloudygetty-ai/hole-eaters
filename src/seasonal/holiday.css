@@ -18,30 +18,37 @@
   background-image:
     radial-gradient(2.2px 2.2px at 20px 30px, var(--frost) 50%, transparent 51%),
     radial-gradient(1.8px 1.8px at 140px 90px, var(--frost) 50%, transparent 51%),
-    radial-gradient(2.4px 2.4px at 90px 170px, var(--frost) 50%, transparent 51%);
-  background-size: 200px 200px;
+    radial-gradient(2.4px 2.4px at 90px 170px, var(--frost) 50%, transparent 51%),
+    radial-gradient(1.6px 1.6px at 170px 20px, var(--frost) 50%, transparent 51%),
+    radial-gradient(2px 2px at 50px 120px, var(--frost) 50%, transparent 51%),
+    radial-gradient(1.4px 1.4px at 110px 140px, var(--frost) 50%, transparent 51%);
+  background-size: 160px 160px;
   opacity: 0.75;
   animation: xmas-fall-a 14s linear infinite;
 }
 .xmas-snow::before {
   background-image:
     radial-gradient(2.4px 2.4px at 60px 50px, var(--frost) 50%, transparent 51%),
-    radial-gradient(2px 2px at 220px 180px, var(--frost) 50%, transparent 51%);
-  background-size: 300px 300px;
+    radial-gradient(2px 2px at 220px 180px, var(--frost) 50%, transparent 51%),
+    radial-gradient(2.6px 2.6px at 150px 250px, var(--frost) 50%, transparent 51%),
+    radial-gradient(2.2px 2.2px at 30px 210px, var(--frost) 50%, transparent 51%);
+  background-size: 240px 240px;
   opacity: 0.85;
   animation: xmas-fall-b 20s linear infinite;
 }
 .xmas-snow::after {
   background-image:
     radial-gradient(3.2px 3.2px at 120px 80px, var(--frost) 50%, transparent 51%),
-    radial-gradient(2.8px 2.8px at 330px 300px, var(--frost) 50%, transparent 51%);
-  background-size: 420px 420px;
+    radial-gradient(2.8px 2.8px at 330px 300px, var(--frost) 50%, transparent 51%),
+    radial-gradient(3.6px 3.6px at 240px 60px, var(--frost) 50%, transparent 51%),
+    radial-gradient(3px 3px at 40px 280px, var(--frost) 50%, transparent 51%);
+  background-size: 340px 340px;
   filter: blur(1px);
   opacity: 0.6;
   animation: xmas-fall-c 26s linear infinite;
 }
 .xmas-snow--out { opacity: 0; }
-@keyframes xmas-fall-a { from { background-position: 0 0, 0 0, 0 0; } to { background-position: 40px 200px, -30px 200px, 20px 200px; } }
+@keyframes xmas-fall-a { from { background-position: 0 0, 0 0, 0 0; } to { background-position: 40px 160px, -30px 160px, 20px 160px, -20px 160px, 30px 160px, 0 160px; } }
 @keyframes xmas-fall-b { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(30px, 50%, 0); } }
 @keyframes xmas-fall-c { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-40px, 50%, 0); } }
 
@@ -71,7 +78,24 @@
 }
 .xmas-greeting::before, .xmas-greeting::after { content: ' \2744 '; color: var(--frost); -webkit-text-fill-color: var(--frost); font-style: normal; font-size: 0.8em; }
 
+/* ---- tree: tucked beside the logo on the sign-in screen ---- */
+.xmas-tree {
+  position: absolute; z-index: 0; pointer-events: none;
+  top: calc(34px + env(safe-area-inset-top)); left: max(10px, calc(50% - 205px));
+  width: clamp(84px, 24vw, 120px);
+  filter: drop-shadow(0 0 18px rgba(63, 143, 104, 0.35));
+  animation: xmas-tree-in 1.2s var(--ease, ease-out) .3s both;
+}
+.xmas-tree svg { display: block; width: 100%; height: auto; }
+.xmas-tree .xt-star { transform-origin: 60px 14px; animation: xmas-star 2.4s ease-in-out infinite alternate; filter: drop-shadow(0 0 4px #E0C08A); }
+.xmas-tree .xt-baubles circle { animation: xmas-twinkle 1.8s ease-in-out infinite alternate; }
+.xmas-tree .xt-baubles circle:nth-child(3n) { animation-delay: .6s; }
+.xmas-tree .xt-baubles circle:nth-child(3n+1) { animation-delay: 1.2s; }
+@keyframes xmas-tree-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes xmas-star { from { transform: scale(.92); opacity: .85; } to { transform: scale(1.08); opacity: 1; } }
+
 @media (prefers-reduced-motion: reduce) {
+  .xmas-tree, .xmas-tree .xt-star, .xmas-tree .xt-baubles circle { animation: none; }
   .xmas-snow, .xmas-snow::before, .xmas-snow::after, .xmas-lights { animation: none; }
   .xmas-snow { opacity: 0.35; }
 }
