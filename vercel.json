@@ -28,6 +28,10 @@
     {
       "source": "/safety",
       "destination": "/safety.html"
+    },
+    {
+      "source": "/guidelines",
+      "destination": "/guidelines.html"
     }
   ],
   "redirects": [
