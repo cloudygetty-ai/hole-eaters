@@ -55,6 +55,7 @@ import { NightSheet, SpotNights, type NightCallbacks } from './components/Nights
 import { VideoModeration } from './components/VideoModeration'
 import { AVAIL_DURATIONS, clearAvailable, durationLabel, liveStatus, setAvailable, timeLeft, type AvailMinutes } from './lib/availability'
 import { TrioInbox, TrioInviteSheet, type TrioTheme } from './components/Trios'
+import { getLastActivity, shortAgo, type LastActivity } from './lib/inbox'
 
 // ─── Design Tokens ────────────────────────────────────────────────────────────
 const C = {
@@ -692,11 +693,15 @@ function ChatScreen({ match, myId, other, onBack, onBlock, myPrivacy = {} }: { m
 }
 
 // ─── Matches Screen ───────────────────────────────────────────────────────────
-function MatchesScreen({ userId, blockedIds, onOpenChat, onClearUnread, onOpenProfile }: { userId: string; blockedIds: Set<string>; onOpenChat: (match: Match, other: Profile) => void; onClearUnread: (matchId: string) => void; onOpenProfile: (p: Profile) => void }) {
+function MatchesScreen({ userId, blockedIds, unread, onOpenChat, onClearUnread, onOpenProfile }: { userId: string; blockedIds: Set<string>; unread: Record<string, number>; onOpenChat: (match: Match, other: Profile) => void; onClearUnread: (matchId: string) => void; onOpenProfile: (p: Profile) => void }) {
   const [allMatches, setMatches] = useState<any[]>([])
   const [allLikers, setLikers] = useState<{ from_user: string; created_at: string; from_profile: Profile | null }[]>([])
   // Chats and likes from people you blocked leave your inbox (they come back if you unblock)
+  const [activity, setActivity] = useState<Record<string, LastActivity>>({})
+  // Most recent conversation first; chats with no messages yet sort by when they started
+  const lastAt = (m: { id: string; created_at: string }) => activity[m.id]?.at ?? m.created_at
   const matches = allMatches.filter(m => !blockedIds.has(m.user_a === userId ? m.user_b : m.user_a))
+    .sort((a, b) => lastAt(b).localeCompare(lastAt(a)))
   const likers = allLikers.filter(l => !blockedIds.has(l.from_user))
   const [loading, setLoading] = useState(true)
   useEffect(() => {
@@ -705,6 +710,7 @@ function MatchesScreen({ userId, blockedIds, onOpenChat, onClearUnread, onOpenPr
       if (m.data) setMatches(m.data)
       if (l.data) setLikers((l.data as any[]).filter(x => x.from_profile))
       setLoading(false)
+      if (m.data?.length) getLastActivity(m.data.map((x: { id: string }) => x.id), userId).then(setActivity)
     })
   }, [userId])
 
@@ -744,11 +750,16 @@ function MatchesScreen({ userId, blockedIds, onOpenChat, onClearUnread, onOpenPr
             <div style={{ position: 'relative' }}>
               <Avatar user={other} size={48} />
             </div>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 700, fontSize: 15 }}>{other.name}</div>
-              <div style={{ fontSize: 12, color: C.dim, marginTop: 2 }}>Since {new Date(m.created_at).toLocaleDateString()}</div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{other.name}</div>
+              <div style={{ fontSize: 12, color: unread[m.id] ? C.text : C.dim, fontWeight: unread[m.id] ? 700 : 400, marginTop: 2 }}>
+                {unread[m.id] ? 'New message' : activity[m.id] ? (activity[m.id].fromMe ? 'You sent a message' : `${other.name} sent a message`) : 'Say hi 👋'}
+              </div>
             </div>
-            <span style={{ color: C.muted, fontSize: 18 }}>›</span>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
+              <span style={{ fontSize: 11, color: unread[m.id] ? C.accent : C.dim }}>{shortAgo(lastAt(m))}</span>
+              {unread[m.id] ? <span aria-label={`${unread[m.id]} unread`} style={{ minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9, background: C.accent, color: '#fff', fontSize: 11, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{unread[m.id]}</span> : null}
+            </div>
           </div>
         )
       })}
@@ -1794,7 +1805,7 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
           aria-pressed={streetMode}
           style={{ background: streetMode ? C.accent : 'rgba(0,0,0,0.65)', backdropFilter: 'blur(10px)', border: `1px solid ${streetMode ? C.accent : C.border2}`, borderRadius: 10, padding: '6px 10px', fontSize: 16, color: '#fff', lineHeight: 1 }}
         >
-          {streetMode ? '🗺️' : '🏙️'}
+          {streetMode ? '🗺️' : '🏙️'}<span style={{ display: 'block', fontSize: 9, fontWeight: 700, marginTop: 3, letterSpacing: 0.3, opacity: 0.85 }}>{streetMode ? 'Map' : '3D'}</span>
         </button>
         <button
           onClick={() => isPremium ? setShowStreetView(true) : showError('Street View is a premium feature 🔒')}
@@ -1802,7 +1813,7 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
           aria-label="Google Street View"
           style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(10px)', border: `1px solid ${isPremium ? C.blue : C.border2}`, borderRadius: 10, padding: '6px 10px', fontSize: 16, color: isPremium ? '#fff' : C.dim, lineHeight: 1 }}
         >
-          📷
+          📷<span style={{ display: 'block', fontSize: 9, fontWeight: 700, marginTop: 3, letterSpacing: 0.3, opacity: 0.85 }}>Street</span>
         </button>
         <button
           onClick={toggleSpots}
@@ -1811,7 +1822,7 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
           aria-pressed={showSpots}
           style={{ background: showSpots ? 'rgba(245,158,11,0.25)' : 'rgba(0,0,0,0.65)', backdropFilter: 'blur(10px)', border: `1px solid ${showSpots ? '#f59e0b' : C.border2}`, borderRadius: 10, padding: '6px 10px', fontSize: 16, color: '#fff', lineHeight: 1 }}
         >
-          📍
+          📍<span style={{ display: 'block', fontSize: 9, fontWeight: 700, marginTop: 3, letterSpacing: 0.3, opacity: 0.85 }}>Spots</span>
         </button>
         {showSpots && (
           <button
@@ -1820,7 +1831,7 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
             aria-label="Add a spot"
             style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(10px)', border: `1px solid ${C.border2}`, borderRadius: 10, padding: '6px 10px', fontSize: 16, color: '#fff', lineHeight: 1 }}
           >
-            ＋
+            ＋<span style={{ display: 'block', fontSize: 9, fontWeight: 700, marginTop: 3, letterSpacing: 0.3, opacity: 0.85 }}>Add</span>
           </button>
         )}
         {!following && (
@@ -1830,7 +1841,7 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
             aria-label="Center on me"
             style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(10px)', border: `1px solid ${C.border2}`, borderRadius: 10, padding: '6px 10px', fontSize: 16, color: '#fff', lineHeight: 1 }}
           >
-            🎯
+            🎯<span style={{ display: 'block', fontSize: 9, fontWeight: 700, marginTop: 3, letterSpacing: 0.3, opacity: 0.85 }}>Me</span>
           </button>
         )}
       </div>
@@ -3753,7 +3764,7 @@ export default function App() {
           )
         })()}
         {screen === 'matches' && user && (
-          <MatchesScreen userId={user.id} blockedIds={blockedIds} onOpenProfile={(p) => setSelectedUser(p)} onOpenChat={(match, other) => setActiveMatch({ match, other })} onClearUnread={(id) => setUnreadCounts(prev => { const n = {...prev}; delete n[id]; return n })} />
+          <MatchesScreen userId={user.id} blockedIds={blockedIds} unread={unreadCounts} onOpenProfile={(p) => setSelectedUser(p)} onOpenChat={(match, other) => setActiveMatch({ match, other })} onClearUnread={(id) => setUnreadCounts(prev => { const n = {...prev}; delete n[id]; return n })} />
         )}
         {screen === 'videos' && (needsAccount
           ? <AccountGate theme={VT} title="Videos are members-only." body="Add an email to watch and post videos. Still free, still discreet." onCreate={() => setShowAuth(true)} />
@@ -3876,7 +3887,7 @@ export default function App() {
                 <span style={{ fontSize: 16 }}>{gpsCoords ? '📍' : '📍'}</span>
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 600 }}>{gpsCoords ? 'Location active' : 'No GPS signal'}</div>
-                  <div style={{ fontSize: 11, color: C.dim, marginTop: 1 }}>{gpsCoords ? `${gpsCoords.lat.toFixed(4)}, ${gpsCoords.lng.toFixed(4)}` : 'Allow location for real proximity'}</div>
+                  <div style={{ fontSize: 11, color: C.dim, marginTop: 1 }}>{gpsCoords ? 'Others see your rough area, never your exact spot' : 'Allow location for real proximity'}</div>
                 </div>
                 <div style={{ marginLeft: 'auto', width: 8, height: 8, borderRadius: '50%', background: gpsCoords ? C.green : C.dim, animation: gpsCoords ? 'pulse 2s infinite' : 'none' }} />
               </div>
@@ -4049,7 +4060,7 @@ export default function App() {
       <InAppToastContainer />
 
       {/* Upgrade banner for anon users */}
-      {user && (user as any).is_anonymous && <UpgradeBanner isAnon={true} />}
+      {user && (user as any).is_anonymous && screen !== 'profile' && <UpgradeBanner isAnon={true} />}
 
       {/* Who viewed me drawer */}
       {showViewed && user && (
