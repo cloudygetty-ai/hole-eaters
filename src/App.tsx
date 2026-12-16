@@ -53,6 +53,8 @@ import { useNights, nightWhen, type Night } from './lib/nights'
 import { EmptyMapCard } from './components/EmptyMapCard'
 import { NightSheet, SpotNights, type NightCallbacks } from './components/Nights'
 import { VideoModeration } from './components/VideoModeration'
+import { AVAIL_DURATIONS, clearAvailable, durationLabel, liveStatus, setAvailable, timeLeft, type AvailMinutes } from './lib/availability'
+import { TrioInbox, TrioInviteSheet, type TrioTheme } from './components/Trios'
 
 // ─── Design Tokens ────────────────────────────────────────────────────────────
 const C = {
@@ -73,6 +75,8 @@ const ST: SpotsTheme = { bg: C.bg, surface: C.surface, surf2: C.surf2, surf3: C.
 const RT: ReviewsTheme = { accent: C.accent, surf3: C.surf3, border: C.border, border2: C.border2, text: C.text, muted: C.muted, dim: C.dim, green: C.green, amber: C.amber, orange: C.orange, red: '#ef4444' }
 const DIS = { surf2: C.surf2, surf3: C.surf3, border: C.border, text: C.text, muted: C.muted, dim: C.dim, green: C.green }
 const VT: VideoTheme = { bg: C.bg, surface: C.surface, surf2: C.surf2, surf3: C.surf3, border: C.border, border2: C.border2, text: C.text, dim: C.dim, muted: C.muted, accent: C.accent, font: FONT }
+const AVAIL_FILTER = '__available' // list filter value for 'Available now'
+const TRT: TrioTheme = { surface: C.surface, surf2: C.surf2, surf3: C.surf3, border: C.border, border2: C.border2, text: C.text, muted: C.muted, dim: C.dim, accent: C.accent, green: C.green, amber: C.amber }
 const APP_VERSION = '1.0.0'
 const CHANGELOG: { v: string; date: string; items: string[] }[] = [
   { v: '1.0.0', date: '2026', items: [
@@ -252,6 +256,7 @@ function MyPin({ profile, pos, onMove, isGhost }: { profile: Partial<Profile>; p
 // ─── Profile Drawer ───────────────────────────────────────────────────────────
 function ProfileDrawer({ user, myId, onClose, onLike, onMessage, onTap, onBlock, onPass }: { user: SeedWithAI | (Profile & { isSeed?: false }); myId: string; onClose: () => void; onLike: () => void; onMessage: () => void; onTap: (stickerUrl: string) => void; onBlock: (id: string) => void; onPass: (id: string) => void }) {
   const [showTap, setShowTap] = useState(false)
+  const [showTrio, setShowTrio] = useState(false)
   const [tab, setTab] = useState<'profile' | 'reviews' | 'report'>('profile')
   const [liked, setLiked] = useState(false)
   const [reviewSummary, setReviewSummary] = useState<ReviewSummary | null>(null)
@@ -272,7 +277,7 @@ function ProfileDrawer({ user, myId, onClose, onLike, onMessage, onTap, onBlock,
       <div style={{ position: 'relative', background: C.surf2, borderRadius: '20px 20px 0 0', padding: '0 0 32px', animation: 'slideUp 0.25s ease', maxHeight: '85vh', overflow: 'auto' }}>
         <CoverBanner url={(user as Profile).details?.cover_url} videoUrl={(user as any).video_url} height={150} accent={user.color} rounded>
           <button aria-label="Close profile" onClick={onClose} style={{ position: 'absolute', top: 14, right: 14, width: 30, height: 30, borderRadius: '50%', background: 'rgba(0,0,0,0.45)', color: C.text, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2 }}>✕</button>
-          {user.cruising_status && <div style={{ position: 'absolute', bottom: 12, right: 14, background: C.amber, color: '#000', padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, zIndex: 2 }}>{user.cruising_status}</div>}
+          {liveStatus(user) && <div style={{ position: 'absolute', bottom: 12, right: 14, background: C.amber, color: '#000', padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, zIndex: 2 }}>{liveStatus(user)}</div>}
         </CoverBanner>
         <div style={{ padding: '0 0 0 30px', marginTop: -44, marginBottom: 8, position: 'relative', zIndex: 2 }}>
           <Avatar user={user} size={84} />
@@ -345,6 +350,9 @@ function ProfileDrawer({ user, myId, onClose, onLike, onMessage, onTap, onBlock,
           {!user.isSeed && (
             <button onClick={onMessage} style={{ flex: 1, padding: '13px', borderRadius: 12, background: C.surf3, border: `1px solid ${C.border2}`, fontWeight: 700, fontSize: 14 }}>💬 Message</button>
           )}
+          {!user.isSeed && myId && (
+            <button aria-label={`Invite ${user.name} to a 3-way`} title="Invite to a 3-way" onClick={() => setShowTrio(true)} style={{ width: 46, height: 46, borderRadius: 12, background: C.surf3, border: `1px solid ${C.border2}`, fontSize: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>👥</button>
+          )}
           {user.isSeed && (
             <button onClick={onMessage} style={{ flex: 1, padding: '13px', borderRadius: 12, background: `${user.color}18`, border: `1px solid ${user.color}44`, color: user.color, fontWeight: 700, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
               <span>💬</span><span>Chat</span>
@@ -352,6 +360,7 @@ function ProfileDrawer({ user, myId, onClose, onLike, onMessage, onTap, onBlock,
           )}
         </div>
       </div>
+      {showTrio && <TrioInviteSheet theme={TRT} myId={myId} third={user} onClose={() => setShowTrio(false)} onSent={() => { setShowTrio(false); showError(`👥 Invite sent. ${user.name} and your partner both need to say yes.`) }} />}
       {showTap && <StickerPicker title={`Send ${user.name} a tap`} onPick={url => { setShowTap(false); onTap(url) }} onClose={() => setShowTap(false)} background={C.surf2} border={C.border2} />}
     </div>
   )
@@ -705,6 +714,7 @@ function MatchesScreen({ userId, blockedIds, onOpenChat, onClearUnread, onOpenPr
 
   return (
     <div style={{ padding: 16 }}>
+      <TrioInbox theme={TRT} myId={userId} blockedIds={blockedIds} />
       {likers.length > 0 && (
         <div style={{ marginBottom: 22 }}>
           <div style={sectionLabel}>🔥 Liked you · {likers.length}</div>
@@ -1640,6 +1650,16 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
       label.textContent = u.spotlight ? `🔦 ${u.name}` : u.name
       if (u.spotlight) { label.style.color = SPOTLIGHT_GOLD; el.style.zIndex = '2' }
       el.appendChild(avatar); el.appendChild(label)
+      const status = liveStatus(u)
+      if (status) {
+        // Available now: amber ring + status chip, drawn above other pins
+        avatar.style.boxShadow = `0 0 0 3px ${C.amber}, 0 0 18px ${C.amber}88`
+        const chip = document.createElement('div')
+        chip.style.cssText = `font-size:9px;font-weight:800;color:#000;background:${C.amber};padding:1px 6px;border-radius:6px;margin-top:2px;white-space:nowrap;font-family:'DM Mono',monospace;`
+        chip.textContent = status
+        el.appendChild(chip)
+        el.style.zIndex = '3'
+      }
       el.addEventListener('click', () => onSelectUser(u))
       const marker = new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(mapRef.current!)
       nearbyMarkersRef.current.set(u.id, marker)
@@ -3211,6 +3231,25 @@ export default function App() {
   liveRef.current = liveEndsAt !== null
   const [nearbyDistances, setNearbyDistances] = useState<Map<string, number>>(new Map())
   const [cruisingStatus, setCruisingStatus] = useState<string | null>(null)
+  // Saved status expiry (ms) and how long the next status lasts
+  const [availUntil, setAvailUntil] = useState<number | null>(null)
+  const [availMins, setAvailMins] = useState<AvailMinutes>(60)
+  // Saves the status so others see it; optimistic, rolls back if the save fails
+  const changeStatus = async (next: string | null, mins: AvailMinutes = availMins) => {
+    const prev = { s: cruisingStatus, u: availUntil }
+    setCruisingStatus(next)
+    if (!next) { setAvailUntil(null); if (!(await clearAvailable())) { setCruisingStatus(prev.s); setAvailUntil(prev.u); showError("Status didn't clear. Try again.") }; return }
+    setAvailUntil(Date.now() + mins * 60_000)
+    const until = await setAvailable(next, mins)
+    if (until) setAvailUntil(until)
+    else { setCruisingStatus(prev.s); setAvailUntil(prev.u); showError("Status didn't save. Try again.") }
+  }
+  // Drop the status locally when it expires (the server clears it too)
+  useEffect(() => {
+    if (!availUntil) return
+    const t = setTimeout(() => { setCruisingStatus(null); setAvailUntil(null) }, Math.max(0, availUntil - Date.now()))
+    return () => clearTimeout(t)
+  }, [availUntil])
 
   // ── Ghost Mode ──
   const [isGhost, setIsGhost] = useState(false)
@@ -3308,6 +3347,9 @@ export default function App() {
         // Fresh data from DB — update both state and cache
         setMyProfile(data)
         setIsGhost(!!data.ghost)
+        const live = liveStatus(data)
+        setCruisingStatus(live)
+        setAvailUntil(live && data.available_until ? new Date(data.available_until).getTime() : null)
         // Real age + settings are owner-only; merge them in and keep the time zone current (for quiet hours)
         getMyPrivate().then(priv => {
           if (!priv) return
@@ -3326,6 +3368,8 @@ export default function App() {
         if (cached && cachedUserId) {
           try {
             const { location: _loc, created_at: _c, updated_at: _u, ...profile } = JSON.parse(cached)
+            // A stale status would come back to life on restore; it's set fresh from the picker instead
+            delete profile.cruising_status; delete profile.available_until
             const restored = { ...profile, id: user.id, is_anon: false }
             await upsertProfile(restored).then(({ data: saved, error: saveErr }) => {
               if (saveErr || !saved) { console.error('[profile] restore failed', saveErr); showError("Profile didn't sync. Retrying next launch."); return }
@@ -3581,9 +3625,9 @@ export default function App() {
           </button>
 
           {cruisingStatus ? (
-            <button onClick={() => setCruisingStatus(null)} style={{ fontSize: 11, color: C.amber, background: `${C.amber}22`, padding: '4px 10px', borderRadius: 20, fontWeight: 700 }}>{cruisingStatus} ✕</button>
+            <button aria-label={`Clear status ${cruisingStatus}`} title={availUntil ? timeLeft(availUntil) : undefined} onClick={() => changeStatus(null)} style={{ fontSize: 11, color: C.amber, background: `${C.amber}22`, padding: '4px 10px', borderRadius: 20, fontWeight: 700 }}>{cruisingStatus} ✕</button>
           ) : (
-            <select onChange={e => e.target.value && setCruisingStatus(e.target.value)} value="" style={{ background: C.surf2, border: `1px solid ${C.border2}`, color: C.dim, padding: '5px 8px', borderRadius: 8, fontSize: 12, outline: 'none' }}>
+            <select aria-label="Set status" onChange={e => e.target.value && changeStatus(e.target.value)} value="" style={{ background: C.surf2, border: `1px solid ${C.border2}`, color: C.dim, padding: '5px 8px', borderRadius: 8, fontSize: 12, outline: 'none' }}>
               <option value="">Status</option>
               {CRUISING.map(s => <option key={s} value={s}>{s}</option>)}
             </select>
@@ -3620,7 +3664,10 @@ export default function App() {
         {screen === 'list' && !nearbyLoading && (() => {
           // Collect all unique tags from visible users
           const allTags = [...new Set(visibleNearby.flatMap(u => u.tags ?? []))].sort()
-          const tagged = activeTagFilter
+          const availCount = visibleNearby.filter(u => liveStatus(u)).length
+          const tagged = activeTagFilter === AVAIL_FILTER
+            ? visibleNearby.filter(u => liveStatus(u))
+            : activeTagFilter
             ? visibleNearby.filter(u => u.tags?.includes(activeTagFilter))
             : visibleNearby
           // Spotlight (invite reward) rows go first; sort is stable, so everyone else keeps distance order
@@ -3628,12 +3675,17 @@ export default function App() {
           return (
             <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
               {/* Tag filter bar */}
-              {allTags.length > 0 && (
+              {(allTags.length > 0 || availCount > 0) && (
                 <div style={{ display: 'flex', gap: 6, padding: '10px 14px', overflowX: 'auto', borderBottom: `1px solid ${C.border}`, flexShrink: 0, scrollbarWidth: 'none' }}>
                   <button
                     onClick={() => setActiveTagFilter(null)}
                     style={{ padding: '5px 12px', borderRadius: 20, background: !activeTagFilter ? C.accent : C.surf2, color: !activeTagFilter ? '#fff' : C.dim, fontSize: 12, fontWeight: !activeTagFilter ? 700 : 400, whiteSpace: 'nowrap', border: `1px solid ${!activeTagFilter ? C.accent : C.border2}`, flexShrink: 0 }}
                   >All</button>
+                  {availCount > 0 && (
+                    <button aria-pressed={activeTagFilter === AVAIL_FILTER} onClick={() => setActiveTagFilter(activeTagFilter === AVAIL_FILTER ? null : AVAIL_FILTER)}
+                      style={{ padding: '5px 12px', borderRadius: 20, background: activeTagFilter === AVAIL_FILTER ? C.amber : `${C.amber}18`, color: activeTagFilter === AVAIL_FILTER ? '#000' : C.amber, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', border: `1px solid ${C.amber}`, flexShrink: 0 }}
+                    >● Available · {availCount}</button>
+                  )}
                   {allTags.map(tag => (
                     <button
                       key={tag}
@@ -3677,7 +3729,7 @@ export default function App() {
                           <span style={{ marginLeft: 'auto', fontSize: 11, color: u.color, background: `${u.color}22`, padding: '2px 8px', borderRadius: 10 }}>{u.role}</span>
                         </div>
                         <div style={{ fontSize: 13, color: C.dim, marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.bio || 'No bio'}</div>
-                        {u.cruising_status && <div style={{ fontSize: 11, color: C.amber, marginTop: 4 }}>● {u.cruising_status}</div>}
+                        {liveStatus(u) && <div style={{ fontSize: 11, color: C.amber, marginTop: 4 }}>● {liveStatus(u)}</div>}
                         {u.tags && u.tags.length > 0 && (
                           <div style={{ display: 'flex', gap: 4, marginTop: 5, flexWrap: 'wrap' }}>
                             {u.tags.slice(0, 4).map(tag => (
@@ -3792,10 +3844,20 @@ export default function App() {
 
               {/* Cruising Status */}
               <div>
-                <div style={{ fontSize: 11, color: C.dim, marginBottom: 8, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1 }}>Cruising Status</div>
+                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 8 }}>
+                  <div style={{ fontSize: 11, color: C.dim, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1 }}>Cruising Status</div>
+                  {cruisingStatus && availUntil && <div style={{ fontSize: 11, color: C.amber, fontFamily: FONT }}>{timeLeft(availUntil)}</div>}
+                </div>
+                <div style={{ fontSize: 12, color: C.dim, marginBottom: 8 }}>People nearby see this on your pin until it runs out.</div>
+                <div role="group" aria-label="Status lasts" style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                  {AVAIL_DURATIONS.map(m => (
+                    <button key={m} aria-pressed={availMins === m} onClick={() => { setAvailMins(m); if (cruisingStatus) changeStatus(cruisingStatus, m) }}
+                      style={{ flex: 1, padding: '7px 0', borderRadius: 10, background: availMins === m ? `${C.amber}18` : C.surf2, border: `1px solid ${availMins === m ? C.amber : C.border}`, color: availMins === m ? C.amber : C.dim, fontSize: 12, fontWeight: 700, fontFamily: FONT }}>{durationLabel(m)}</button>
+                  ))}
+                </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {CRUISING.map(s => (
-                    <button key={s} onClick={() => setCruisingStatus(cruisingStatus === s ? null : s)} style={{ padding: '11px 16px', borderRadius: 12, background: cruisingStatus === s ? `${C.amber}18` : C.surf2, border: `1px solid ${cruisingStatus === s ? C.amber : C.border}`, color: cruisingStatus === s ? C.amber : C.text, fontWeight: cruisingStatus === s ? 700 : 400, textAlign: 'left', fontSize: 14, display: 'flex', alignItems: 'center', gap: 8, transition: 'all 0.15s' }}>
+                    <button key={s} aria-pressed={cruisingStatus === s} onClick={() => changeStatus(cruisingStatus === s ? null : s)} style={{ padding: '11px 16px', borderRadius: 12, background: cruisingStatus === s ? `${C.amber}18` : C.surf2, border: `1px solid ${cruisingStatus === s ? C.amber : C.border}`, color: cruisingStatus === s ? C.amber : C.text, fontWeight: cruisingStatus === s ? 700 : 400, textAlign: 'left', fontSize: 14, display: 'flex', alignItems: 'center', gap: 8, transition: 'all 0.15s' }}>
                       {cruisingStatus === s && <span style={{ fontSize: 10, width: 6, height: 6, borderRadius: '50%', background: C.amber, display: 'inline-block' }} />}
                       {s}
                     </button>

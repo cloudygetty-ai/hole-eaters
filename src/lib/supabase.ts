@@ -25,6 +25,7 @@ export interface Profile {
   is_anon: boolean
   tags: string[]
   cruising_status: string | null
+  available_until?: string | null // status expiry; see lib/availability.ts
   online: boolean
   last_seen: string
   location?: { lat: number; lng: number } | null
@@ -93,7 +94,7 @@ export async function sendSignInLink(email: string) {
 // Every profile column except the raw `location`, which the database no longer lets clients read
 // (exact GPS). `age` is read from age_shown, which is blank when that person hides their age; your own
 // real age comes from getMyPrivate(). Use this instead of select('*') on profiles or the query is rejected.
-export const PROFILE_COLUMNS = 'id,name,age:age_shown,role,bio,emoji,color,photo_url,video_url,is_anon,tags,cruising_status,online,last_seen,created_at,updated_at,can_host,details,ref_code,ghost,notify_previews,anthem_url'
+export const PROFILE_COLUMNS = 'id,name,age:age_shown,role,bio,emoji,color,photo_url,video_url,is_anon,tags,cruising_status,available_until,online,last_seen,created_at,updated_at,can_host,details,ref_code,ghost,notify_previews,anthem_url'
 
 // Link anonymous session to email (preserves profile)
 export async function upgradeAnon(email: string, password: string) {
