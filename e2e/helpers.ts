@@ -32,7 +32,7 @@ export async function openAs(browser: Browser, backend: FakeBackend, user: FakeU
 export async function openProfile(page: Page, name: string) {
   await page.getByText('Nearby', { exact: true }).last().click()
   await page.getByText(name, { exact: true }).first().click()
-  await expect(page.getByRole('button', { name: '💬 Message' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Message', exact: true })).toBeVisible()
 }
 
 /** Contains bytes of `needle` anywhere (used to prove plaintext never reaches the server). */

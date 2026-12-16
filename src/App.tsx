@@ -291,9 +291,9 @@ function ProfileDrawer({ user, myId, onClose, onLike, onMessage, onTap, onBlock,
           {tab === 'profile' && (
             <div>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 6 }}>
-                <span style={{ fontSize: 22, fontWeight: 800 }}>{user.name}</span>
+                <span style={{ fontSize: 22, fontWeight: 800, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user.name}</span>
                 <span style={{ fontSize: 16, color: C.muted }}>{user.age}</span>
-                <span style={{ marginLeft: 'auto', fontSize: 12, color: user.color, background: `${user.color}22`, padding: '3px 10px', borderRadius: 20, fontWeight: 600 }}>{user.role}</span>
+                <span style={{ marginLeft: 'auto', fontSize: 12, color: user.color, background: `${user.color}22`, padding: '3px 10px', borderRadius: 20, fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0 }}>{user.role}</span>
               </div>
               {(user.spotlight || user.founder) && (
                 <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}><PerkChips spotlight={user.spotlight} founder={user.founder} /></div>
@@ -337,18 +337,18 @@ function ProfileDrawer({ user, myId, onClose, onLike, onMessage, onTap, onBlock,
             </div>
           )}
         </div>
-        <div style={{ display: 'flex', gap: 10, padding: '8px 20px 0' }}>
+        <div style={{ display: 'flex', gap: 8, padding: '8px 20px 0' }}>
           {!user.isSeed && (
             <button onClick={() => onPass(user.id)} style={{ width: 46, height: 46, borderRadius: 12, background: 'rgba(107,114,128,0.12)', border: '1px solid rgba(107,114,128,0.25)', color: C.dim, fontWeight: 700, fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }} aria-label="Pass">✕</button>
           )}
-          <button onClick={() => { setLiked(true); onLike() }} style={{ flex: 1, padding: '13px', borderRadius: 12, background: liked ? `${C.accent}33` : C.surf3, border: `1px solid ${liked ? C.accent : C.border2}`, color: liked ? C.accent : C.text, fontWeight: 700, fontSize: 14 }}>
-            {liked ? '❤️ Liked' : '🤙 Like'}
+          <button aria-label={liked ? 'Liked' : 'Like'} onClick={() => { setLiked(true); onLike() }} style={{ flex: 1, height: 46, padding: '0 10px', whiteSpace: 'nowrap', minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, background: liked ? `${C.accent}33` : C.surf3, border: `1px solid ${liked ? C.accent : C.border2}`, color: liked ? C.accent : C.text, fontWeight: 700, fontSize: 14 }}>
+            <span aria-hidden="true">{liked ? '❤️' : '🤙'}</span><span className="he-hide-xnarrow">{liked ? 'Liked' : 'Like'}</span>
           </button>
           {!user.isSeed && (
             <button aria-label="Send a tap" onClick={() => setShowTap(true)} style={{ width: 46, height: 46, borderRadius: 12, background: `${C.accent}18`, border: `1px solid ${C.accent}44`, fontSize: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>🍑</button>
           )}
           {!user.isSeed && (
-            <button onClick={onMessage} style={{ flex: 1, padding: '13px', borderRadius: 12, background: C.surf3, border: `1px solid ${C.border2}`, fontWeight: 700, fontSize: 14 }}>💬 Message</button>
+            <button onClick={onMessage} style={{ flex: 1.2, height: 46, padding: '0 10px', whiteSpace: 'nowrap', minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, background: C.accent, color: '#fff', fontWeight: 800, fontSize: 14 }}><span className="he-hide-xnarrow" aria-hidden="true">💬</span><span>Message</span></button>
           )}
           {!user.isSeed && myId && (
             <button aria-label={`Invite ${user.name} to a 3-way`} title="Invite to a 3-way" onClick={() => setShowTrio(true)} style={{ width: 46, height: 46, borderRadius: 12, background: C.surf3, border: `1px solid ${C.border2}`, fontSize: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>👥</button>
@@ -680,10 +680,10 @@ function ChatScreen({ match, myId, other, onBack, onBlock, myPrivacy = {} }: { m
           <button aria-label={recording ? 'Stop recording' : 'Record voice note'} onClick={recording ? stopRecording : startRecording} style={{ width: 40, height: 40, borderRadius: 10, background: recording ? 'rgba(239,68,68,0.2)' : C.surf2, color: recording ? '#ef4444' : C.muted, fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>🎙️</button>
         )}
         {!audioUrl && !recording && (
-          <input value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && !e.shiftKey && send()} placeholder="Say something..." style={{ flex: 1, background: C.surf2, border: `1px solid ${C.border2}`, borderRadius: 10, padding: '10px 14px', color: C.text, fontSize: 14, outline: 'none' }} />
+          <input value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && !e.shiftKey && send()} placeholder="Message…" style={{ flex: 1, minWidth: 0, background: C.surf2, border: `1px solid ${C.border2}`, borderRadius: 10, padding: '10px 14px', color: C.text, fontSize: 14, outline: 'none' }} />
         )}
         {audioUrl && <div style={{ flex: 1 }} />}
-        <button onClick={send} disabled={uploading || recording} style={{ width: 40, height: 40, borderRadius: 10, background: (input.trim() || audioUrl || previewFile) && !recording ? C.accent : C.surf3, color: '#fff', fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, opacity: uploading ? 0.5 : 1 }}>
+        <button aria-label="Send" onClick={send} disabled={uploading || recording} style={{ width: 40, height: 40, borderRadius: 10, background: (input.trim() || audioUrl || previewFile) && !recording ? C.accent : C.surf3, color: '#fff', fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, opacity: uploading ? 0.5 : 1 }}>
           <span aria-hidden="true">{uploading ? '⏳' : '↑'}</span>
         </button>
       </div>
@@ -1790,6 +1790,8 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
         <button
           onClick={() => setStreetMode(s => !s)}
           title={streetMode ? 'Overview' : 'Street-level view'}
+          aria-label={streetMode ? 'Overview map' : 'Street-level view'}
+          aria-pressed={streetMode}
           style={{ background: streetMode ? C.accent : 'rgba(0,0,0,0.65)', backdropFilter: 'blur(10px)', border: `1px solid ${streetMode ? C.accent : C.border2}`, borderRadius: 10, padding: '6px 10px', fontSize: 16, color: '#fff', lineHeight: 1 }}
         >
           {streetMode ? '🗺️' : '🏙️'}
@@ -1797,6 +1799,7 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
         <button
           onClick={() => isPremium ? setShowStreetView(true) : showError('Street View is a premium feature 🔒')}
           title="Google Street View"
+          aria-label="Google Street View"
           style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(10px)', border: `1px solid ${isPremium ? C.blue : C.border2}`, borderRadius: 10, padding: '6px 10px', fontSize: 16, color: isPremium ? '#fff' : C.dim, lineHeight: 1 }}
         >
           📷
@@ -3612,20 +3615,20 @@ export default function App() {
       <OfflineBanner />
 
       {/* Header */}
-      <header role="banner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', background: C.surface, borderBottom: `1px solid ${C.border}`, flexShrink: 0, zIndex: 200 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <img src="/brand/emblem.webp" alt="" width={28} height={28} style={{ mixBlendMode: 'lighten' }} />
-          <div style={{ fontWeight: 800, fontSize: 14, letterSpacing: 1 }}>THE HOLE EATERS</div>
+      <header role="banner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '10px 16px', background: C.surface, borderBottom: `1px solid ${C.border}`, flexShrink: 0, zIndex: 200 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+          <img src="/brand/emblem.webp" alt="" width={28} height={28} style={{ mixBlendMode: 'lighten', flexShrink: 0 }} />
+          <div className="he-hide-xnarrow" style={{ fontWeight: 800, fontSize: 14, letterSpacing: 1, whiteSpace: 'nowrap' }}>HOLE EATERS</div>
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
           {/* Ghost Mode Toggle */}
           <button aria-label={isGhost ? "Disable Ghost Mode" : "Enable Ghost Mode"} aria-pressed={isGhost} onClick={() => IS_PREMIUM ? setIsGhost(g => !g) : showError('Ghost Mode is a premium feature 🔒')} style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 10px', borderRadius: 20, background: isGhost ? 'rgba(100,255,218,0.1)' : C.surf2, border: `1px solid ${isGhost ? C.ghost + '55' : IS_PREMIUM ? C.border2 : C.dim + '33'}`, fontSize: 11, fontWeight: 700, color: isGhost ? C.ghost : IS_PREMIUM ? C.dim : C.dim + '88', transition: 'all 0.2s' }}>
             <span>👻</span>
-            <span>{isGhost ? 'Ghost' : IS_PREMIUM ? 'Go Ghost' : 'Ghost 🔒'}</span>
+            <span className="he-hide-narrow" style={{ whiteSpace: 'nowrap' }}>{isGhost ? 'Ghost' : IS_PREMIUM ? 'Go Ghost' : 'Ghost 🔒'}</span>
           </button>
 
           {cruisingStatus ? (
-            <button aria-label={`Clear status ${cruisingStatus}`} title={availUntil ? timeLeft(availUntil) : undefined} onClick={() => changeStatus(null)} style={{ fontSize: 11, color: C.amber, background: `${C.amber}22`, padding: '4px 10px', borderRadius: 20, fontWeight: 700 }}>{cruisingStatus} ✕</button>
+            <button aria-label={`Clear status ${cruisingStatus}`} title={availUntil ? timeLeft(availUntil) : undefined} onClick={() => changeStatus(null)} style={{ fontSize: 11, color: C.amber, background: `${C.amber}22`, padding: '4px 10px', borderRadius: 20, fontWeight: 700, whiteSpace: 'nowrap', maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis' }}>{cruisingStatus} ✕</button>
           ) : (
             <select aria-label="Set status" onChange={e => e.target.value && changeStatus(e.target.value)} value="" style={{ background: C.surf2, border: `1px solid ${C.border2}`, color: C.dim, padding: '5px 8px', borderRadius: 8, fontSize: 12, outline: 'none' }}>
               <option value="">Status</option>
