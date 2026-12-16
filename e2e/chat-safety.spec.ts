@@ -19,7 +19,7 @@ test('1:1 chat: report, then block, and the chat leaves the inbox', async ({ bro
   backend.insert('matches', { user_a: ME.id, user_b: HIM.id })
   const { page, problems } = await openAs(browser, backend, ME)
   await openProfile(page, 'HimTest')
-  await page.getByRole('button', { name: '💬 Message' }).click()
+  await page.getByRole('button', { name: 'Message', exact: true }).click()
   await expect(page.getByText('end-to-end encrypted').first()).toBeVisible()
 
   await page.getByRole('button', { name: 'Report or block HimTest' }).click()
@@ -48,7 +48,7 @@ test('1:1 chat: block asks first, then leaves the chat', async ({ browser }) => 
   const backend = seed()
   const { page } = await openAs(browser, backend, ME)
   await openProfile(page, 'HimTest')
-  await page.getByRole('button', { name: '💬 Message' }).click()
+  await page.getByRole('button', { name: 'Message', exact: true }).click()
   await page.getByRole('button', { name: 'Report or block HimTest' }).click()
   await page.getByRole('button', { name: '🚫 Block HimTest' }).click()
   await expect(page.getByText('Block HimTest?')).toBeVisible()
@@ -66,7 +66,7 @@ test('1:1 chat: block asks first, then leaves the chat', async ({ browser }) => 
   // text above. The check just above proves nothing covers the button, so skip Playwright's.
   await confirm.click({ force: true })
   await expect.poll(() => backend.t('blocks').map(b => b.blocked)).toEqual([HIM.id])
-  await expect(page.getByPlaceholder('Say something...')).toHaveCount(0)
+  await expect(page.getByPlaceholder('Message…')).toHaveCount(0)
 })
 
 test('Whore-izon: report from a name includes the message, block hides their posts', async ({ browser }) => {

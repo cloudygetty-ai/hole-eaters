@@ -81,7 +81,7 @@ test('profiles show reply rate; video button hidden when they turned video off',
   await expect(page.getByText(/Replies selectively · 3\/10/)).toBeVisible()
   await page.getByLabel('Close profile').click()
   await openProfile(page, 'ShyGuy')
-  await page.getByRole('button', { name: '💬 Message' }).click()
+  await page.getByRole('button', { name: 'Message', exact: true }).click()
   await expect(page.getByText('end-to-end encrypted')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Start video call' })).toHaveCount(0)
 })
