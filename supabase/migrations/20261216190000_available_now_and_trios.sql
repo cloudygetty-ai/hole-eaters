@@ -1,10 +1,6 @@
 -- Available now (persisted cruising status with expiry) + trio (3-way) invites.
 -- Applied 2026-12-16 after 20261216180000_phase1_tags_availability_trios.sql.
--- TODO[P2]: that migration's tag_catalog / profile_tags / nearby_available duplicate profiles.details
--- and are unused by the app; drop them once approved (not applied yet):
---   drop function if exists public.nearby_available(double precision, double precision, int, text[]);
---   drop table if exists public.profile_tags; drop function if exists public.profile_tags_cap();
---   drop table if exists public.tag_catalog;
+-- The phase 1 tag tables are dropped in 20261216210000_drop_unused_tag_tables.sql.
 
 -- ── Status values = the app's CRUISING list (src/App.tsx) ────────────────────
 alter table public.profiles drop constraint if exists profiles_cruising_status_chk;
