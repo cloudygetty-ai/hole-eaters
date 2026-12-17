@@ -84,7 +84,7 @@ export function statsLine(d: ProfileDetails | null | undefined): string {
   if (d.weight_lb) parts.push(`${d.weight_lb}lb`)
   if (d.endowment_in) parts.push(`${d.endowment_in}"${d.cut ? ` ${d.cut.toLowerCase()}` : ''}`)
   else if (d.cut) parts.push(d.cut.toLowerCase())
-  if (d.body) parts.push(d.body.toLowerCase())
+  if (d.body) parts.push(`${d.body.toLowerCase()} build`) // 'average build', not a lone 'average'
   return parts.join(', ')
 }
 
