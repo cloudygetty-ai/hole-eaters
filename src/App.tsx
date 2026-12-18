@@ -51,6 +51,7 @@ import { AccountGate } from './components/AccountGate'
 import { usePulseRooms, PULSE_TTL, type PulseRoom } from './lib/pulseRooms'
 import { useNights, nightWhen, type Night } from './lib/nights'
 import { EmptyMapCard } from './components/EmptyMapCard'
+import { alertAskCopy, canAskForAlerts, markAlertAsked, type AlertReason } from './lib/alertAsk'
 import { NightSheet, SpotNights, type NightCallbacks } from './components/Nights'
 import { VideoModeration } from './components/VideoModeration'
 import { AVAIL_DURATIONS, clearAvailable, durationLabel, liveStatus, setAvailable, timeLeft, type AvailMinutes } from './lib/availability'
@@ -970,7 +971,7 @@ function Onboarding({ onComplete, onSignIn }: { onComplete: (p: Partial<Profile>
             <div style={{ ...VT_LABEL, marginBottom: 10 }}>Last step</div>
             <h1 style={{ fontFamily: VF.display, fontWeight: 900, fontSize: 34, lineHeight: 1, letterSpacing: '-0.02em', margin: '0 0 16px' }}>See who&rsquo;s<br /><em style={{ fontWeight: 500, color: V.emberUp }}>around you.</em></h1>
             <p style={{ fontSize: 15, color: V.smoke, lineHeight: 1.55, margin: '0 0 12px' }}>
-              Your exact spot is never shown. Other guys see a rough distance, and only when you&rsquo;re not in Ghost Mode.
+              Your exact spot is never shown. Others see a rough distance, and only when you&rsquo;re not in Ghost Mode.
             </p>
             <p style={{ fontSize: 13, color: V.whisper, lineHeight: 1.5, margin: '0 0 24px' }}>Your phone will ask next. Tap <b style={{ color: V.ivory }}>Allow</b> to fill the map.</p>
             {saveErr && <div role="alert" style={{ color: V.emberUp, fontSize: 13, margin: '0 0 12px' }}>{saveErr}</div>}
@@ -2206,10 +2207,16 @@ function InAppToastContainer() {
 }
 
 // ─── Push Permission Prompt ────────────────────────────────────────────────────
-function PushPermissionPrompt({ onEnable, onDone }: { onEnable: () => Promise<unknown>; onDone: () => void }) {
+function PushPermissionPrompt({ title, body, iosInstall, onEnable, onInstall, onDone }: {
+  title: string; body: string
+  /** iPhone in a Safari tab: push only works from the Home Screen app, so the button opens the install steps. */
+  iosInstall: boolean
+  onEnable: () => Promise<unknown>; onInstall: () => void; onDone: () => void
+}) {
   const [requesting, setRequesting] = useState(false)
 
   const request = async () => {
+    if (iosInstall) { onInstall(); onDone(); return }
     setRequesting(true)
     await onEnable()
     onDone()
@@ -2221,13 +2228,14 @@ function PushPermissionPrompt({ onEnable, onDone }: { onEnable: () => Promise<un
         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', marginBottom: 14 }}>
           <div style={{ fontSize: 28, lineHeight: 1 }}>🔔</div>
           <div>
-            <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 4 }}>Stay in the loop</div>
-            <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.5 }}>Get notified when someone likes you, taps you or sends a message.</div>
+            <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 4 }}>{title}</div>
+            <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.5 }}>{body}</div>
+            {iosInstall && <div style={{ fontSize: 12, color: C.dim, lineHeight: 1.5, marginTop: 6 }}>On iPhone, alerts only work once Hole Eaters is on your Home Screen. It takes 10 seconds.</div>}
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button onClick={request} disabled={requesting} style={{ flex: 1, padding: '12px', borderRadius: 12, background: C.accent, color: '#fff', fontWeight: 700, fontSize: 14, opacity: requesting ? 0.7 : 1 }}>
-            {requesting ? 'Enabling...' : 'Enable Notifications'}
+            {requesting ? 'Turning on…' : iosInstall ? 'Show me how' : 'Turn on alerts'}
           </button>
           <button onClick={onDone} style={{ padding: '12px 16px', borderRadius: 12, background: C.surf3, color: C.dim, fontWeight: 600, fontSize: 14 }}>
             Not now
@@ -3078,7 +3086,7 @@ export default function App() {
 
   const [activeMatch, setActiveMatch] = useState<{ match: Match; other: Profile } | null>(null)
   const [editingProfile, setEditingProfile] = useState(false)
-  const [showPushPrompt, setShowPushPrompt] = useState(false)
+  const [alertAsk, setAlertAsk] = useState<{ title: string; body: string } | null>(null)
   const [showInstall, setShowInstall] = useState(false)
   const [showAuth, setShowAuth] = useState(false)
   // Sessions without an account get a reduced view; the database enforces it (videos + global chat RLS).
@@ -3157,20 +3165,15 @@ export default function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user])
 
-  // Show push permission prompt once after onboarding/profile load
-  useEffect(() => {
-    if (!user || !myProfile?.name) return
-    if (!pushSupported()) return
-    if (Notification.permission !== 'default') return
-    const shown = localStorage.getItem('he_push_prompted')
-    if (shown) return
-    // Delay 8s so it doesn't interrupt onboarding
-    const t = setTimeout(() => {
-      setShowPushPrompt(true)
-      localStorage.setItem('he_push_prompted', '1')
-    }, 8000)
-    return () => clearTimeout(t)
-  }, [user, myProfile?.name])
+  // Ask for alerts at a moment with a reason (see lib/alertAsk). Guests have no email, so this is the only
+  // way to bring a new member back once they close the tab.
+  const askForAlerts = useCallback((reason: AlertReason, name?: string) => {
+    const state = readPushState()
+    if (!canAskForAlerts(state, reason)) return
+    markAlertAsked(reason)
+    setAlertAsk(alertAskCopy(reason, name))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Subscribe to Supabase realtime matches + messages and fire notifications
   useEffect(() => {
@@ -3322,6 +3325,18 @@ export default function App() {
   const nightCb: Omit<NightCallbacks, 'onOpenRoom'> = { pushOn: pushState === 'on', onEnablePush: () => void enablePush(), onPatch: nightsApi.patch }
   // "Empty" = nobody nearby is online right now (stale pins don't count), once location and the first fetch are done
   const mapIsEmpty = locStatus === 'ok' && !nearbyLoading && !visibleNearby.some(u => u.online)
+  // Members seen near you in the last week: an empty map still shows people do come here
+  const [weekAgo] = useState(() => Date.now() - 7 * 86_400_000)
+  const recentNearby = useMemo(
+    () => visibleNearby.filter(u => !('isSeed' in u && u.isSeed) && u.last_seen && new Date(u.last_seen).getTime() > weekAgo).length,
+    [visibleNearby, weekAgo],
+  )
+
+  useEffect(() => {
+    if (!user || !myProfile?.name || mapIsEmpty) return
+    const t = setTimeout(() => askForAlerts('idle'), 45_000)
+    return () => clearTimeout(t)
+  }, [user, myProfile?.name, mapIsEmpty, askForAlerts])
 
   useEffect(() => {
     const min = setTimeout(() => setSplashMinDone(true), 1600)
@@ -3664,7 +3679,7 @@ export default function App() {
             <MapScreen myProfile={{ ...myProfile, cruising_status: cruisingStatus }} nearby={visibleNearby} myPos={myPos} onMovePin={handleMovePin} onSelectUser={setSelectedUser} isGhost={isGhost} onOpenPulseRoom={handleOpenPulseRoom} pulseRooms={pulseRooms} onCreatePulseRoom={handleCreatePulseRoom} gpsCoords={gpsCoords} isPremium={IS_PREMIUM}
               nights={nightsApi.nights} onOpenNight={handleOpenNight}
               emptyOverlay={mapIsEmpty && (
-                <EmptyMapCard coords={gpsCoords} nights={nightsApi.nights} pushState={pushState} onEnablePush={enablePush}
+                <EmptyMapCard coords={gpsCoords} nights={nightsApi.nights} pushState={pushState} recentCount={recentNearby} onEnablePush={enablePush}
                   onInstall={() => setShowInstall(true)} onOpenNight={handleOpenNight} />
               )}
               spotExtra={(spot, close) => (
@@ -3964,6 +3979,7 @@ export default function App() {
               const liked = selectedUser
               isMutualMatch(user.id, liked.id).then(mutual => {
                 showError(mutual ? `🔥 It's a match with ${liked.name}! Say hi.` : `🔥 You liked ${liked.name}`)  // error toast doubles as info toast app-wide
+                askForAlerts(mutual ? 'chat' : 'like', liked.name)
               })
             })
             if (isGhost) setIsGhost(false)
@@ -3975,6 +3991,7 @@ export default function App() {
                 if (error || !data) { console.error('[chat] start failed', error); showError("Couldn't open chat. Try again."); return }
                 setSelectedUser(null)
                 setActiveMatch({ match: data as Match, other })
+                askForAlerts('chat', other.name)
               })
             }
           }}
@@ -3990,6 +4007,7 @@ export default function App() {
                 return
               }
               showError(`🍑 Tap sent to ${other.name}`)  // error toast doubles as info toast app-wide
+              askForAlerts('tap', other.name)
             })
           }}
           onBlock={handleBlock}
@@ -4077,7 +4095,8 @@ export default function App() {
       )}
 
       {/* Push permission prompt */}
-      {showPushPrompt && <PushPermissionPrompt onEnable={enablePush} onDone={() => setShowPushPrompt(false)} />}
+      {alertAsk && <PushPermissionPrompt title={alertAsk.title} body={alertAsk.body} iosInstall={readPushState() === 'ios-install'}
+        onEnable={enablePush} onInstall={() => setShowInstall(true)} onDone={() => setAlertAsk(null)} />}
 
       {/* PWA Install */}
       <InstallPrompt theme={{ accent: C.accent, surface: C.surface, surf3: C.surf3, border: C.border2, text: C.text, muted: C.muted, dim: C.dim }} open={showInstall} onClose={() => setShowInstall(false)} />

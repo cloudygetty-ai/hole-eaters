@@ -1,5 +1,6 @@
-// Shown on the map when nobody nearby is online: an invite nudge, a one-tap "ping me when someone
-// shows up", and the next nights at spots nearby. Collapses to a small pill and remembers that.
+// Shown on the map when nobody nearby is online. Leads with the one thing that brings a new member back,
+// "ping me when someone shows up", plus proof that people do use the map here (members seen this week),
+// then an invite nudge and the next nights at spots nearby. Collapses to a small pill and remembers that.
 import { useEffect, useState } from 'react'
 import { C as V, F as VF, FX, T as VT } from '../styles/tokens'
 import { getInviteStats, inviteUrl, type InviteStats } from '../lib/referrals'
@@ -14,10 +15,12 @@ const GOAL = 3
 function readCollapsed() { try { return localStorage.getItem(COLLAPSED_KEY) === '1' } catch { return false } }
 function writeCollapsed(v: boolean) { try { v ? localStorage.setItem(COLLAPSED_KEY, '1') : localStorage.removeItem(COLLAPSED_KEY) } catch { /* private mode */ } }
 
-export function EmptyMapCard({ coords, nights, pushState, onEnablePush, onInstall, onOpenNight }: {
+export function EmptyMapCard({ coords, nights, pushState, recentCount, onEnablePush, onInstall, onOpenNight }: {
   coords: { lat: number; lng: number } | null
   nights: Night[]
   pushState: PushState
+  /** Members seen near you in the last 7 days (not online now). */
+  recentCount: number
   /** Asks for notification permission and saves this device; resolves when done either way. */
   onEnablePush: () => Promise<void>
   /** iPhone in a Safari tab: web push only works from the Home Screen app. */
@@ -81,7 +84,12 @@ export function EmptyMapCard({ coords, nights, pushState, onEnablePush, onInstal
   }
 
   const nextNights = nights.slice(0, 2)
-  const pingCopy = watch === null ? 'Invite 3 friends to get the map going.' : "Invite 3 friends and we'll ping you when someone shows up."
+  const headline = recentCount > 1 ? `${recentCount} people near you were on this week.`
+    : recentCount === 1 ? 'Someone near you was on this week.'
+    : "You're one of the first here."
+  const subline = watch === null ? 'Invite friends to get the map going.'
+    : watch ? "Nobody's out right now. We'll ping you once when someone shows up."
+    : "Nobody's out right now. Want a ping when someone shows up?"
 
   return (
     <section aria-label="It's early here"
@@ -90,28 +98,17 @@ export function EmptyMapCard({ coords, nights, pushState, onEnablePush, onInstal
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
         <div style={{ flex: 1 }}>
           <div style={{ ...VT.label, marginBottom: 6 }}>It's early here</div>
-          <div style={{ fontFamily: VF.display, fontSize: 21, lineHeight: 1.2, letterSpacing: '-0.01em' }}>{pingCopy}</div>
+          <div style={{ fontFamily: VF.display, fontSize: 21, lineHeight: 1.2, letterSpacing: '-0.01em' }}>{headline}</div>
+          <div style={{ fontSize: 13, color: V.smoke, lineHeight: 1.4, marginTop: 6 }}>{subline}</div>
         </div>
         <button aria-label="Hide" onClick={() => collapse(true)} style={{ minWidth: 32, minHeight: 32, color: V.smoke, fontSize: 16 }}>✕</button>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '14px 0 12px' }}>
-        <div aria-hidden style={{ display: 'flex', gap: 5 }}>
-          {Array.from({ length: GOAL }, (_, i) => (
-            <span key={i} style={{ width: 9, height: 9, borderRadius: '50%', background: i < invited ? V.brass : 'transparent', border: `1px solid ${V.brass}` }} />
-          ))}
-        </div>
-        <span style={{ ...VT.data, fontSize: 12 }}>{invited} of {GOAL} joined</span>
-        <button onClick={share} style={{ marginLeft: 'auto', minHeight: 36, padding: '8px 14px', borderRadius: 2, background: V.ember, color: '#fff', fontWeight: 700, fontSize: 11, letterSpacing: '0.12em', textTransform: 'uppercase', boxShadow: FX.emberGlow }}>
-          {copied ? '✓ Link copied' : 'Invite friends'}
-        </button>
-      </div>
-
       {watch !== null && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', borderTop: `1px solid ${V.hairline}` }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '14px 0 4px', padding: '10px 12px', borderRadius: 2, background: watch ? 'transparent' : 'rgba(239,230,218,0.05)', border: `1px solid ${watch ? V.hairline : V.brass}` }}>
           <span aria-hidden style={{ fontSize: 16 }}>🔔</span>
-          <span style={{ flex: 1, fontSize: 13, lineHeight: 1.35 }}>
-            {watch ? "We'll ping you once when someone shows up nearby." : 'Ping me when someone shows up'}
+          <span onClick={busy ? undefined : togglePing} style={{ flex: 1, fontSize: 14, fontWeight: 600, lineHeight: 1.35, cursor: 'pointer' }}>
+            {watch ? 'Ping is on' : 'Ping me when someone shows up'}
             {pushState === 'ios-install' && !watch && <span style={{ display: 'block', fontSize: 11, color: V.smoke }}>Add Hole Eaters to your Home Screen first.</span>}
           </span>
           <button role="switch" aria-checked={watch} aria-label="Ping me when someone shows up" disabled={busy} onClick={togglePing}
@@ -121,6 +118,18 @@ export function EmptyMapCard({ coords, nights, pushState, onEnablePush, onInstal
         </div>
       )}
       {note && <div role="status" style={{ fontSize: 12, color: V.brassUp, margin: '2px 0 6px' }}>{note}</div>}
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '10px 0 12px', paddingTop: 10, borderTop: `1px solid ${V.hairline}` }}>
+        <div aria-hidden style={{ display: 'flex', gap: 5 }}>
+          {Array.from({ length: GOAL }, (_, i) => (
+            <span key={i} style={{ width: 9, height: 9, borderRadius: '50%', background: i < invited ? V.brass : 'transparent', border: `1px solid ${V.brass}` }} />
+          ))}
+        </div>
+        <span style={{ ...VT.data, fontSize: 12 }}>{invited} of {GOAL} friends joined</span>
+        <button onClick={share} style={{ marginLeft: 'auto', minHeight: 36, padding: '8px 14px', borderRadius: 2, background: watch === null ? V.ember : 'transparent', color: watch === null ? '#fff' : V.brassUp, border: `1px solid ${watch === null ? V.ember : V.brass}`, fontWeight: 700, fontSize: 11, letterSpacing: '0.12em', textTransform: 'uppercase', boxShadow: watch === null ? FX.emberGlow : 'none' }}>
+          {copied ? '✓ Link copied' : 'Invite friends'}
+        </button>
+      </div>
 
       {nextNights.length > 0 && (
         <div style={{ borderTop: `1px solid ${V.hairline}`, paddingTop: 10 }}>
