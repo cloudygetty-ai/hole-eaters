@@ -14,7 +14,7 @@ import { ArrowUp, ChevronDown, Video, VideoOff } from 'lucide-react'
 import "maplibre-gl/dist/maplibre-gl.css";
 import { pushSupported, requestPushPermission, subscribeToPush, unsubscribeFromPush, isIosBrowserTab, notify, onInAppNotification } from './lib/push'
 import { supabase, savePushSubscription, deletePushSubscription, getLikesReceived, startConversation, isMutualMatch, signInAnon, signUpEmail, signInEmail, upgradeAnon, sendPasswordReset, logProfileView, getProfileViews, markMessagesRead, getUnreadCounts, upsertProfile, updateLocation, setOnline, getNearbyUsers, likeUser, getMatches, getMessages, subscribeToMessages, uploadMedia, getGlobalMessages, sendGlobalMessage, subscribeToGlobalChat, checkIsAdmin, getAdminStats, getAllProfiles, getReports, updateReportStatus, banUser, unbanUser, getBans, sendSignInLink, PROFILE_COLUMNS, getMyPrivate, savePrivacy, saveTimezone, getResponsiveness, getChatPrefs, type Privacy, ensureUserId, signChatMedia, blockUser, unblockUser, getBlockedIds, postGlobalMessage, getReviewSummary, getFlaggedReviews, moderateReview, type ReviewSummary, type FlaggedReview } from './lib/supabase'
-import type { Profile, Match, Message, ReportStatus, GlobalMessage } from './lib/supabase'
+import type { Profile, Match, Message, Report, Ban, ReportStatus, GlobalMessage } from './lib/supabase'
 import { claimStoredReferral, claimSignupSource } from './lib/referrals'
 import { logPromoVisit } from './lib/promo'
 import { PromoStats } from './components/PromoStats'
@@ -220,7 +220,7 @@ function MyPin({ profile, pos, onMove, isGhost }: { profile: Partial<Profile>; p
     if (!r) return
     dragging.current = true; setIsDragging(true)
     origin.current = { mx: e.clientX, my: e.clientY, px: pos.x, py: pos.y, rw: r.width, rh: r.height }
-    window.addEventListener('pointermove', onMove_ as any)
+    window.addEventListener('pointermove', onMove_)
     window.addEventListener('pointerup', onUp)
   }
   const onMove_ = (e: PointerEvent) => {
@@ -228,7 +228,7 @@ function MyPin({ profile, pos, onMove, isGhost }: { profile: Partial<Profile>; p
     const { mx, my, px, py, rw, rh } = origin.current
     onMove({ x: Math.max(4, Math.min(96, px + ((e.clientX - mx) / rw) * 100)), y: Math.max(4, Math.min(96, py + ((e.clientY - my) / rh) * 100)) })
   }
-  const onUp = () => { dragging.current = false; setIsDragging(false); window.removeEventListener('pointermove', onMove_ as any); window.removeEventListener('pointerup', onUp) }
+  const onUp = () => { dragging.current = false; setIsDragging(false); window.removeEventListener('pointermove', onMove_); window.removeEventListener('pointerup', onUp) }
 
   if (isGhost) return (
     <div style={{ position: 'absolute', left: `${pos.x}%`, top: `${pos.y}%`, animation: 'ghostFloat 3s ease-in-out infinite', zIndex: 100 }}>
@@ -276,7 +276,7 @@ function ProfileDrawer({ user, myId, onClose, onLike, onMessage, onTap, onBlock,
     <div style={{ position: 'fixed', inset: 0, zIndex: 500, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
       <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }} onClick={onClose} />
       <div style={{ position: 'relative', background: C.surf2, borderRadius: '20px 20px 0 0', padding: '0 0 32px', animation: 'slideUp 0.25s ease', maxHeight: '85vh', overflow: 'auto' }}>
-        <CoverBanner url={(user as Profile).details?.cover_url} videoUrl={(user as any).video_url} height={150} accent={user.color} rounded>
+        <CoverBanner url={user.details?.cover_url} videoUrl={user.video_url} height={150} accent={user.color} rounded>
           <button aria-label="Close profile" onClick={onClose} style={{ position: 'absolute', top: 14, right: 14, width: 30, height: 30, borderRadius: '50%', background: 'rgba(0,0,0,0.45)', color: C.text, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2 }}>✕</button>
           {liveStatus(user) && <div style={{ position: 'absolute', bottom: 12, right: 14, background: C.amber, color: '#000', padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, zIndex: 2 }}>{liveStatus(user)}</div>}
         </CoverBanner>
@@ -694,7 +694,7 @@ function ChatScreen({ match, myId, other, onBack, onBlock, myPrivacy = {} }: { m
 
 // ─── Matches Screen ───────────────────────────────────────────────────────────
 function MatchesScreen({ userId, blockedIds, unread, onOpenChat, onClearUnread, onOpenProfile }: { userId: string; blockedIds: Set<string>; unread: Record<string, number>; onOpenChat: (match: Match, other: Profile) => void; onClearUnread: (matchId: string) => void; onOpenProfile: (p: Profile) => void }) {
-  const [allMatches, setMatches] = useState<any[]>([])
+  const [allMatches, setMatches] = useState<(Match & { user_a_profile: Profile | null; user_b_profile: Profile | null })[]>([])
   const [allLikers, setLikers] = useState<{ from_user: string; created_at: string; from_profile: Profile | null }[]>([])
   // Chats and likes from people you blocked leave your inbox (they come back if you unblock)
   const [activity, setActivity] = useState<Record<string, LastActivity>>({})
@@ -708,7 +708,7 @@ function MatchesScreen({ userId, blockedIds, unread, onOpenChat, onClearUnread, 
     setLoading(true)
     Promise.all([getMatches(userId), getLikesReceived(userId)]).then(([m, l]) => {
       if (m.data) setMatches(m.data)
-      if (l.data) setLikers((l.data as any[]).filter(x => x.from_profile))
+      if (l.data) setLikers((l.data as unknown as { from_user: string; created_at: string; from_profile: Profile | null }[]).filter(x => x.from_profile))
       setLoading(false)
       if (m.data?.length) getLastActivity(m.data.map((x: { id: string }) => x.id), userId).then(setActivity)
     })
@@ -1090,6 +1090,14 @@ function VideoTile({ stream }: { stream: MediaStream }) {
   return <video ref={ref} autoPlay playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
 }
 
+// ─── Pulse Room video signaling payloads (sent over a Supabase Realtime broadcast channel) ─
+type PeerMeta = { name: string; emoji: string; color: string }
+type JoinPayload = { id: string; meta: PeerMeta }
+type OfferPayload = { from: string; to: string; sdp: RTCSessionDescriptionInit; meta?: Partial<PeerMeta> }
+type AnswerPayload = { from: string; to: string; sdp: RTCSessionDescriptionInit }
+type IcePayload = { from: string; to: string; candidate: RTCIceCandidateInit }
+type LeavePayload = { id: string }
+
 function useWebRTC(roomId: string, myProfile: Partial<Profile>, enabled: boolean) {
   const [streams, setStreams] = useState<{ id: string; stream: MediaStream; name: string; emoji: string; color: string }[]>([])
   const [localStream, setLocalStream] = useState<MediaStream | null>(null)
@@ -1156,14 +1164,14 @@ function useWebRTC(roomId: string, myProfile: Partial<Profile>, enabled: boolean
         channelRef.current = channel
 
         channel
-          .on('broadcast', { event: 'join' }, ({ payload }: any) => {
+          .on('broadcast', { event: 'join' }, ({ payload }: { payload: JoinPayload }) => {
             if (payload.id === myId) return
             // They joined — we (polite) send offer
             const pc = createPeer(payload.id, stream, true)
             setStreams(prev => prev.some(s => s.id === payload.id) ? prev.map(s => s.id === payload.id ? { ...s, name: payload.meta.name, emoji: payload.meta.emoji, color: payload.meta.color } : s) : prev)
             pc.onnegotiationneeded?.(new Event('negotiationneeded'))
           })
-          .on('broadcast', { event: 'offer' }, async ({ payload }: any) => {
+          .on('broadcast', { event: 'offer' }, async ({ payload }: { payload: OfferPayload }) => {
             if (payload.to !== myId) return
             let pc = peers.current.get(payload.from)
             if (!pc) pc = createPeer(payload.from, stream, false)
@@ -1173,17 +1181,17 @@ function useWebRTC(roomId: string, myProfile: Partial<Profile>, enabled: boolean
             await pc.setLocalDescription(answer)
             channel.send({ type: 'broadcast', event: 'answer', payload: { from: myId, to: payload.from, sdp: pc.localDescription } })
           })
-          .on('broadcast', { event: 'answer' }, async ({ payload }: any) => {
+          .on('broadcast', { event: 'answer' }, async ({ payload }: { payload: AnswerPayload }) => {
             if (payload.to !== myId) return
             const pc = peers.current.get(payload.from)
             if (pc && pc.signalingState !== 'stable') await pc.setRemoteDescription(payload.sdp)
           })
-          .on('broadcast', { event: 'ice' }, async ({ payload }: any) => {
+          .on('broadcast', { event: 'ice' }, async ({ payload }: { payload: IcePayload }) => {
             if (payload.to !== myId) return
             const pc = peers.current.get(payload.from)
             if (pc) await pc.addIceCandidate(payload.candidate).catch(() => {})
           })
-          .on('broadcast', { event: 'leave' }, ({ payload }: any) => {
+          .on('broadcast', { event: 'leave' }, ({ payload }: { payload: LeavePayload }) => {
             peers.current.get(payload.id)?.close()
             peers.current.delete(payload.id)
             setStreams(prev => prev.filter(s => s.id !== payload.id))
@@ -1191,8 +1199,8 @@ function useWebRTC(roomId: string, myProfile: Partial<Profile>, enabled: boolean
           .subscribe(() => {
             channel.send({ type: 'broadcast', event: 'join', payload: { id: myId, meta: myMeta } })
           })
-      } catch (err: any) {
-        setError(err.message ?? 'Camera/mic denied')
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Camera/mic denied')
       }
     }
 
@@ -1530,8 +1538,9 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
       setMapReady(true)
     })
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left')
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const stopFollowing = (e: any) => {
+    // Fires on drag/zoom/rotate/pitch; `originalEvent` is only set when the user caused it
+    // (vs. a programmatic map.flyTo/jumpTo), which is all every caller here checks for.
+    const stopFollowing = (e: { originalEvent?: unknown }) => {
       if (e.originalEvent) { followRef.current = false; setFollowing(false) }
     }
     map.on('dragstart', stopFollowing)
@@ -1659,7 +1668,7 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
     const stackCount = new Map<string, number>()
     nearby.forEach((u) => {
       let lat: number, lng: number
-      const loc = (u as any).location as { lat: number; lng: number } | null
+      const loc = u.location ?? null
       if (loc?.lat && loc?.lng) {
         const key = `${loc.lat},${loc.lng}`
         const n = stackCount.get(key) ?? 0
@@ -1755,7 +1764,7 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
   // ── Fallback: no WebGL or map kept failing → CSS canvas map ──────────────
   if (mapFailed) {
     const positions = nearby.map((u, idx) => {
-      if ((u as any).isSeed) {
+      if (u.isSeed) {
         const seedSlots = [{ x: 12, y: 12 }, { x: 85, y: 10 }, { x: 8, y: 80 }, { x: 88, y: 82 }, { x: 50, y: 8 }, { x: 90, y: 48 }, { x: 6, y: 50 }, { x: 50, y: 90 }]
         return seedSlots[idx % seedSlots.length]
       }
@@ -1967,7 +1976,7 @@ function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string |
       const ghostMsg: GlobalMessage = {
         id: `ghost_${Date.now()}`, sender_id: userId, content: text,
         created_at: new Date().toISOString(), media_url: null, media_type: null,
-        sender: { name: '👻 Ghost', emoji: '👻', color: C.ghost, photo_url: null } as any,
+        sender: { id: userId, name: '👻 Ghost', emoji: '👻', color: C.ghost, photo_url: null },
       }
       setMessages(prev => [...prev, ghostMsg])
       const { error } = await postGlobalMessage(text, true)
@@ -1990,7 +1999,7 @@ function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string |
 
     const { data, error } = await sendGlobalMessage(userId, text)
     if (error) { showError('Failed to send'); setInput(text) }
-    else if (data) setMessages(prev => prev.some(m => m.id === (data as any).id) ? prev : [...prev, data as GlobalMessage])
+    else if (data) { const msg = data as GlobalMessage; setMessages(prev => prev.some(m => m.id === msg.id) ? prev : [...prev, msg]) }
     setSending(false); inputRef.current?.focus()
   }
 
@@ -2574,6 +2583,12 @@ function OfflineBanner() {
 // Mounted inline in Root — notified via callback
 
 // ─── Admin Dashboard ──────────────────────────────────────────────────────────
+type ReportWithProfiles = Report & {
+  reporter: Pick<Profile, 'id' | 'name' | 'emoji' | 'color'> | null
+  reported: Pick<Profile, 'id' | 'name' | 'emoji' | 'color' | 'photo_url' | 'bio' | 'role' | 'age' | 'tags'> | null
+}
+type BanWithProfile = Ban & { profile: Pick<Profile, 'id' | 'name' | 'emoji' | 'color'> | null }
+
 function AdminDashboard({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<'stats' | 'reports' | 'reviews' | 'spots' | 'videos' | 'users' | 'bans'>('stats')
   const [spotQueue, setSpotQueue] = useState<number | null>(null)
@@ -2584,10 +2599,10 @@ function AdminDashboard({ onClose }: { onClose: () => void }) {
     supabase.from('security_check_runs').select('ran_at,passed,failed,results').order('ran_at', { ascending: false }).limit(1).maybeSingle()
       .then(({ data }) => setSecRun(data as typeof secRun))
   }, [])
-  const [stats, setStats] = useState<any>(null)
-  const [reports, setReports] = useState<any[]>([])
-  const [users, setUsers] = useState<any[]>([])
-  const [bans, setBans] = useState<any[]>([])
+  const [stats, setStats] = useState<Record<string, number> | null>(null)
+  const [reports, setReports] = useState<ReportWithProfiles[]>([])
+  const [users, setUsers] = useState<Profile[]>([])
+  const [bans, setBans] = useState<BanWithProfile[]>([])
   const [loading, setLoading] = useState(true)
   const [adminId, setAdminId] = useState('')
 
@@ -2606,10 +2621,10 @@ function AdminDashboard({ onClose }: { onClose: () => void }) {
       getFlaggedReviews(),
     ])
     setFlaggedReviews(fr.data)
-    if (s.data) setStats(s.data)
-    if (r.data) setReports(r.data as any[])
-    if (u.data) setUsers(u.data as any[])
-    if (b.data) setBans(b.data as any[])
+    if (s.data) setStats(s.data as Record<string, number>)
+    if (r.data) setReports(r.data as ReportWithProfiles[])
+    if (u.data) setUsers(u.data as Profile[])
+    if (b.data) setBans(b.data as BanWithProfile[])
     setLoading(false)
   }
 
@@ -2645,7 +2660,7 @@ function AdminDashboard({ onClose }: { onClose: () => void }) {
       {/* Tabs */}
       <div style={{ display: 'flex', borderBottom: `1px solid ${C.border}`, flexShrink: 0, overflowX: 'auto' }}>
         {TABS.map(t => (
-          <button key={t.id} onClick={() => setTab(t.id as any)} style={{ padding: '11px 16px', fontSize: 13, fontWeight: tab === t.id ? 700 : 400, color: tab === t.id ? C.accent : C.dim, borderBottom: `2px solid ${tab === t.id ? C.accent : 'transparent'}`, whiteSpace: 'nowrap' }}>{t.label}</button>
+          <button key={t.id} onClick={() => setTab(t.id)} style={{ padding: '11px 16px', fontSize: 13, fontWeight: tab === t.id ? 700 : 400, color: tab === t.id ? C.accent : C.dim, borderBottom: `2px solid ${tab === t.id ? C.accent : 'transparent'}`, whiteSpace: 'nowrap' }}>{t.label}</button>
         ))}
       </div>
 
@@ -2689,7 +2704,7 @@ function AdminDashboard({ onClose }: { onClose: () => void }) {
         {!loading && tab === 'reports' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {reports.length === 0 && <div style={{ textAlign: 'center', color: C.dim, padding: 40 }}>No pending reports 🎉</div>}
-            {reports.map((r: any) => (
+            {reports.map((r) => (
               <div key={r.id} style={{ background: C.surf2, border: `1px solid ${C.border}`, borderRadius: 14, padding: 16 }}>
                 <div style={{ display: 'flex', gap: 10, marginBottom: 10 }}>
                   <div style={{ flex: 1 }}>
@@ -2700,7 +2715,7 @@ function AdminDashboard({ onClose }: { onClose: () => void }) {
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button onClick={() => handleAction(r.id, 'actioned', 'warned')} style={{ flex: 1, padding: '8px', borderRadius: 8, background: `${C.amber}22`, border: `1px solid ${C.amber}44`, color: C.amber, fontWeight: 700, fontSize: 12 }}>Warn</button>
-                  <button onClick={() => { handleBan(r.reported?.id, r.reason); handleAction(r.id, 'actioned', 'banned') }} style={{ flex: 1, padding: '8px', borderRadius: 8, background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.4)', color: '#ef4444', fontWeight: 700, fontSize: 12 }}>Ban</button>
+                  <button onClick={() => { if (r.reported) handleBan(r.reported.id, r.reason); handleAction(r.id, 'actioned', 'banned') }} style={{ flex: 1, padding: '8px', borderRadius: 8, background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.4)', color: '#ef4444', fontWeight: 700, fontSize: 12 }}>Ban</button>
                   <button onClick={() => handleAction(r.id, 'dismissed')} style={{ flex: 1, padding: '8px', borderRadius: 8, background: C.surf3, color: C.dim, fontWeight: 700, fontSize: 12 }}>Dismiss</button>
                 </div>
               </div>
@@ -2742,7 +2757,7 @@ function AdminDashboard({ onClose }: { onClose: () => void }) {
 
         {!loading && tab === 'users' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-            {users.map((u: any) => (
+            {users.map((u) => (
               <div key={u.id} style={{ display: 'flex', gap: 10, padding: '10px 0', borderBottom: `1px solid ${C.border}`, alignItems: 'center' }}>
                 <Avatar user={u} size={36} />
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -2759,7 +2774,7 @@ function AdminDashboard({ onClose }: { onClose: () => void }) {
         {!loading && tab === 'bans' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
             {bans.length === 0 && <div style={{ textAlign: 'center', color: C.dim, padding: 40 }}>No active bans</div>}
-            {bans.map((b: any) => (
+            {bans.map((b) => (
               <div key={b.id} style={{ display: 'flex', gap: 10, padding: '10px 0', borderBottom: `1px solid ${C.border}`, alignItems: 'center' }}>
                 <Avatar user={b.profile ?? {}} size={36} />
                 <div style={{ flex: 1 }}>
@@ -3004,14 +3019,14 @@ export default function App() {
   // Live presence (Citadel) overrides the sticky profiles.online flag; null = Citadel off → keep the flag.
   const onlineIds = useOnlineIds()
   // Invite rewards (Spotlight, Founding Eater) for real profiles on screen; empty until the RPC answers.
-  const perkIds = useMemo(() => nearby.filter(u => !(u as any).isSeed).map(u => u.id), [nearby])
+  const perkIds = useMemo(() => nearby.filter(u => !u.isSeed).map(u => u.id), [nearby])
   const invitePerks = useInvitePerks(perkIds)
   useInviteRewardNotice(user?.id, !!myProfile?.name)
   const visibleNearby = useMemo(
     () => nearby
-      .filter(u => (u as any).isSeed || (!blockedIds.has(u.id) && !passedIds.has(u.id)))
+      .filter(u => u.isSeed || (!blockedIds.has(u.id) && !passedIds.has(u.id)))
       .map(u => {
-        if ((u as any).isSeed) return u
+        if (u.isSeed) return u
         const perk = invitePerks.get(u.id)
         return { ...u, ...(onlineIds ? { online: onlineIds.has(u.id) } : {}), spotlight: perk?.spotlight, founder: perk?.founder }
       }),
@@ -3956,11 +3971,11 @@ export default function App() {
           { id: 'global', label: 'The Buffet', icon: '🔥' },
           { id: 'matches', label: 'Inbox', icon: '💬', badge: totalUnread > 0 ? totalUnread : 0 },
           { id: 'profile', label: 'Me', icon: '👤' },
-        ] as { id: Screen; label: string; icon: string }[]).map(tab => (
+        ] as { id: Screen; label: string; icon: string; badge?: number }[]).map(tab => (
           <button key={tab.id} aria-label={tab.label} aria-current={screen === tab.id ? "page" : undefined} onClick={() => setScreen(tab.id)} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, color: screen === tab.id ? (isGhost && tab.id === 'global' ? C.ghost : C.accent) : C.dim, background: 'none', transition: 'color 0.15s', position: 'relative' }}>
             <div style={{ position: 'relative', display: 'inline-block' }}>
               <span aria-hidden="true" style={{ fontSize: screen === tab.id ? 21 : 20 }}>{tab.icon}</span>
-              {(tab as any).badge > 0 && <div style={{ position: 'absolute', top: -4, right: -8, background: C.accent, color: '#fff', borderRadius: 10, fontSize: 9, fontWeight: 800, minWidth: 16, height: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px' }}>{(tab as any).badge > 99 ? '99+' : (tab as any).badge}</div>}
+              {!!tab.badge && tab.badge > 0 && <div style={{ position: 'absolute', top: -4, right: -8, background: C.accent, color: '#fff', borderRadius: 10, fontSize: 9, fontWeight: 800, minWidth: 16, height: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px' }}>{tab.badge > 99 ? '99+' : tab.badge}</div>}
             </div>
             <span style={{ fontSize: 9, fontWeight: screen === tab.id ? 700 : 400 }}>{tab.label}</span>
           </button>
@@ -3970,7 +3985,7 @@ export default function App() {
       {/* Profile drawer */}
       {selectedUser && (() => {
         // Log view when drawer opens (non-seed profiles only)
-        if (user && !(selectedUser as any).isSeed) {
+        if (user && !selectedUser.isSeed) {
           logProfileView(user.id, selectedUser.id).catch(() => {})
         }
         return (
@@ -3979,7 +3994,7 @@ export default function App() {
           myId={user?.id ?? ''}
           onClose={() => setSelectedUser(null)}
           onLike={() => {
-            if (!user || (selectedUser as any).isSeed) return
+            if (!user || selectedUser.isSeed) return
             likeUser(user.id, selectedUser.id).then(({ error }) => {
               // 23505 = already liked; treat as success
               if (error && error.code !== '23505') { console.error('[like] failed', error); showError("Like didn't send. Try again."); return }
@@ -4082,7 +4097,7 @@ export default function App() {
       <InAppToastContainer />
 
       {/* Upgrade banner for anon users */}
-      {user && (user as any).is_anonymous && screen !== 'profile' && <UpgradeBanner isAnon={true} />}
+      {user && (user as User & { is_anonymous?: boolean }).is_anonymous && screen !== 'profile' && <UpgradeBanner isAnon={true} />}
 
       {/* Who viewed me drawer */}
       {showViewed && user && (

@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type PostgrestError } from '@supabase/supabase-js'
 import { stripMetadata } from './stripMetadata'
 import { attributionMeta } from './attribution'
 import type { ProfileDetails } from './profileDetails'
@@ -371,7 +371,7 @@ export interface AdminLog {
   action: string
   target_type: string | null
   target_id: string | null
-  metadata: Record<string, any> | null
+  metadata: Record<string, unknown> | null
   created_at: string
 }
 
@@ -415,7 +415,7 @@ export async function deleteProfile(userId: string, adminId: string) {
   return supabase.from('profiles').delete().eq('id', userId)
 }
 
-export async function logAdminAction(adminId: string, action: string, targetType: string, targetId: string, metadata: Record<string, any>) {
+export async function logAdminAction(adminId: string, action: string, targetType: string, targetId: string, metadata: Record<string, unknown>) {
   return supabase.from('admin_log').insert({ admin_id: adminId, action, target_type: targetType, target_id: targetId, metadata })
 }
 
@@ -457,10 +457,10 @@ export async function getUnreadCounts(userId: string): Promise<Record<string, nu
     .select('match_id')
     .neq('sender_id', userId)
     .is('read_at', null)
-    .in('match_id', matches.data?.map((m: any) => m.id) ?? [])
+    .in('match_id', matches.data?.map((m: { id: string }) => m.id) ?? [])
   if (error) throw error
   const counts: Record<string, number> = {}
-  data?.forEach((m: any) => { counts[m.match_id] = (counts[m.match_id] ?? 0) + 1 })
+  data?.forEach((m: { match_id: string }) => { counts[m.match_id] = (counts[m.match_id] ?? 0) + 1 })
   return counts
 }
 
@@ -498,12 +498,12 @@ export interface ReviewSummary {
 
 export interface ReviewInput { met: MeetOutcome; rating: number | null; tags: string[]; body: string | null }
 
-export async function getReviews(target: string): Promise<{ data: Review[]; error: any }> {
+export async function getReviews(target: string): Promise<{ data: Review[]; error: PostgrestError | null }> {
   const { data, error } = await supabase.rpc('get_reviews', { target })
   return { data: (data as Review[] | null) ?? [], error }
 }
 
-export async function getReviewSummary(target: string): Promise<{ data: ReviewSummary | null; error: any }> {
+export async function getReviewSummary(target: string): Promise<{ data: ReviewSummary | null; error: PostgrestError | null }> {
   const { data, error } = await supabase.rpc('get_review_summary', { target }).single()
   return { data: data as ReviewSummary | null, error }
 }
@@ -527,7 +527,7 @@ export async function flagReview(reviewId: string) {
 // Admin only (checked in the database): flagged reviews with who wrote them, and hide/keep
 export interface FlaggedReview extends Omit<Review, 'is_mine'> { reviewer_id: string; reviewer_name: string | null; reviewee_id: string; reviewee_name: string | null }
 
-export async function getFlaggedReviews(): Promise<{ data: FlaggedReview[]; error: any }> {
+export async function getFlaggedReviews(): Promise<{ data: FlaggedReview[]; error: PostgrestError | null }> {
   const { data, error } = await supabase.rpc('admin_flagged_reviews')
   return { data: (data as FlaggedReview[] | null) ?? [], error }
 }
