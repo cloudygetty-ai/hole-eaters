@@ -82,7 +82,7 @@ const APP_VERSION = '1.0.0'
 const CHANGELOG: { v: string; date: string; items: string[] }[] = [
   { v: '1.0.0', date: '2026', items: [
     'Live Pulse Rooms — proximity-gated ephemeral chat rooms',
-    'Ghost Mode — invisible on map, anonymous in Whore-izon',
+    'Ghost Mode — invisible on map, anonymous in The Buffet',
     'Voice notes in 1:1 chat',
     'Who Viewed Me log',
     'Email auth with password reset',
@@ -1882,7 +1882,7 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
   )
 }
 
-// ─── Whore-izon Theme Tokens ──────────────────────────────────────────────────
+// ─── The Buffet Theme Tokens ──────────────────────────────────────────────────
 const WH = {
   bg: '#0a0305',
   surface: '#110508',
@@ -1912,7 +1912,7 @@ const WH_CSS = `
   @keyframes breathe { 0%,100%{opacity:0.7} 50%{opacity:1} }
 `
 
-// ─── Whore-izon Global Chat ───────────────────────────────────────────────────
+// ─── The Buffet Global Chat ───────────────────────────────────────────────────
 function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string | null; isGhost: boolean; blockedIds: Set<string>; onBlock: (id: string) => void }) {
   const onlineIds = useOnlineIds()
   const [allMessages, setMessages] = useState<GlobalMessage[]>([])
@@ -1962,7 +1962,7 @@ function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string |
       .eq('sender_id', userId)
       .gte('created_at', oneMinAgo)
     if ((count ?? 0) >= 20) {
-      showError('Slow down — max 20 messages per minute in Whore-izon')
+      showError('Slow down — max 20 messages per minute in The Buffet')
       setSending(false); setInput(text); return
     }
 
@@ -1992,7 +1992,7 @@ function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string |
         {/* Marquee ticker */}
         <div style={{ overflow: 'hidden', background: WH.neon, height: 22, display: 'flex', alignItems: 'center' }}>
           <div style={{ whiteSpace: 'nowrap', fontSize: 10, fontWeight: 800, color: '#000', letterSpacing: 2, fontFamily: FONT, animation: 'marqueeScroll 18s linear infinite' }}>
-            ★ WHORE-IZON ★ THE OPEN HORIZON ★ SAY WHAT YOU WANT ★ KEEP IT HOT ★ WHORE-IZON ★ NO LIMITS ★ THE OPEN HORIZON ★ SAY WHAT YOU WANT ★
+            ★ THE BUFFET ★ KEEP IT HOT ★ SAY WHAT YOU WANT ★ NO LIMITS ★ THE BUFFET ★ KEEP IT HOT ★ SAY WHAT YOU WANT ★ NO LIMITS ★
           </div>
         </div>
 
@@ -2000,10 +2000,10 @@ function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string |
         <div style={{ padding: '10px 16px 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>
             <div style={{ fontFamily: "'DM Sans', sans-serif", fontWeight: 900, fontSize: 22, letterSpacing: -0.5, color: WH.neon, animation: 'neonFlicker 5s infinite', lineHeight: 1 }}>
-              WHORE-IZON
+              THE BUFFET
             </div>
             <div style={{ fontSize: 10, color: WH.muted, marginTop: 3, letterSpacing: 1, fontFamily: FONT }}>
-              THE OPEN HORIZON · {presenceLabel(liveCount, 'LIVE')} {isGhost && <span style={{ color: C.ghost }}>· 👻 GHOST</span>}
+              KEEP IT HOT · {presenceLabel(liveCount, 'LIVE')} {isGhost && <span style={{ color: C.ghost }}>· 👻 GHOST</span>}
             </div>
           </div>
 
@@ -2024,7 +2024,7 @@ function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string |
         {messages.length === 0 && (
           <div style={{ textAlign: 'center', paddingTop: 60 }}>
             <div style={{ fontSize: 48, marginBottom: 12, filter: `drop-shadow(0 0 12px ${WH.neon})` }}>💋</div>
-            <div style={{ fontSize: 16, fontWeight: 800, color: WH.neon, letterSpacing: 1 }}>THE HORIZON IS OPEN</div>
+            <div style={{ fontSize: 16, fontWeight: 800, color: WH.neon, letterSpacing: 1 }}>THE BUFFET IS OPEN</div>
             <div style={{ fontSize: 12, color: WH.muted, marginTop: 6, fontFamily: FONT }}>No one's said a word yet.</div>
             <div style={{ fontSize: 12, color: WH.dim, marginTop: 3, fontFamily: FONT }}>Be the slut that breaks the silence.</div>
           </div>
@@ -2108,7 +2108,7 @@ function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string |
 
       {safety && userId && (
         <SafetySheet theme={SFT} myId={userId} target={safety} onClose={() => setSafety(null)} onBlock={onBlock}
-          context={`Reported from Whore-izon. Their message: "${safety.said.slice(0, 300)}"`} />
+          context={`Reported from The Buffet. Their message: "${safety.said.slice(0, 300)}"`} />
       )}
 
       {/* Input bar */}
@@ -2164,7 +2164,7 @@ function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string |
           </div>
         ) : (
           <div style={{ padding: '16px', background: WH.surface, textAlign: 'center' }}>
-            <div style={{ fontSize: 13, color: WH.muted }}>Complete onboarding to enter the horizon</div>
+            <div style={{ fontSize: 13, color: WH.muted }}>Complete onboarding to join The Buffet</div>
           </div>
         )}
       </div>
@@ -3771,7 +3771,7 @@ export default function App() {
           : <VideoFeed theme={VT} canPost={!!user} />
         )}
         {screen === 'global' && (needsAccount
-          ? <AccountGate theme={VT} title="Whore-izon is members-only." body="Add an email to read and post in the open chat. Still free, still discreet." onCreate={() => setShowAuth(true)} />
+          ? <AccountGate theme={VT} title="The Buffet is members-only." body="Add an email to read and post in the open chat. Still free, still discreet." onCreate={() => setShowAuth(true)} />
           : <GlobalChat userId={user?.id ?? null} isGhost={isGhost} blockedIds={blockedIds} onBlock={handleBlock} />
         )}
         {screen === 'profile' && (
@@ -3931,7 +3931,7 @@ export default function App() {
           { id: 'map', label: 'Map', icon: '📍' },
           { id: 'list', label: 'Nearby', icon: '👥' },
           { id: 'videos', label: 'Videos', icon: '🎬' },
-          { id: 'global', label: 'Whore-izon', icon: '🔥' },
+          { id: 'global', label: 'The Buffet', icon: '🔥' },
           { id: 'matches', label: 'Inbox', icon: '💬', badge: totalUnread > 0 ? totalUnread : 0 },
           { id: 'profile', label: 'Me', icon: '👤' },
         ] as { id: Screen; label: string; icon: string }[]).map(tab => (
