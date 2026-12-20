@@ -2471,13 +2471,17 @@ function UpgradeBanner({ isAnon }: { isAnon: boolean }) {
 }
 
 // ─── Who Viewed Me ─────────────────────────────────────────────────────────────
+type ProfileView = {
+  viewed_at: string
+  viewer: Pick<Profile, 'id' | 'name' | 'emoji' | 'color' | 'photo_url' | 'role' | 'online'> | null
+}
 function ViewedMeScreen({ userId }: { userId: string }) {
-  const [views, setViews] = useState<any[]>([])
+  const [views, setViews] = useState<ProfileView[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     getProfileViews(userId).then(({ data }) => {
-      setViews(data ?? [])
+      setViews((data as unknown as ProfileView[]) ?? [])
       setLoading(false)
     })
   }, [userId])

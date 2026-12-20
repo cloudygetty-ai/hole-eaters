@@ -273,7 +273,7 @@ export class FakeBackend {
   }
 }
 
-function test(value: any, op: string, raw: string): boolean {
+function test(value: unknown, op: string, raw: string): boolean {
   const v = raw
   switch (op) {
     case 'eq': return String(value) === v
