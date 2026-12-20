@@ -56,6 +56,7 @@ import { VideoModeration } from './components/VideoModeration'
 import { AVAIL_DURATIONS, clearAvailable, durationLabel, liveStatus, setAvailable, timeLeft, type AvailMinutes } from './lib/availability'
 import { TrioInbox, TrioInviteSheet, type TrioTheme } from './components/Trios'
 import { getLastActivity, shortAgo, type LastActivity } from './lib/inbox'
+import { Analytics } from '@vercel/analytics/react'
 
 // ─── Design Tokens ────────────────────────────────────────────────────────────
 const C = {
@@ -4081,6 +4082,9 @@ export default function App() {
 
       {/* PWA Install */}
       <InstallPrompt theme={{ accent: C.accent, surface: C.surface, surf3: C.surf3, border: C.border2, text: C.text, muted: C.muted, dim: C.dim }} open={showInstall} onClose={() => setShowInstall(false)} />
+      
+      {/* Vercel Web Analytics */}
+      <Analytics />
     </div>
   )
 }
