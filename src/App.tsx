@@ -3756,8 +3756,12 @@ export default function App() {
                 {filtered.length === 0 && (
                   <div style={{ textAlign: 'center', padding: 40, color: C.dim }}>
                     <div style={{ fontSize: 28, marginBottom: 8 }}>🏷️</div>
-                    <div style={{ fontSize: 14 }}>No one nearby with tag "{activeTagFilter}"</div>
-                    <button onClick={() => setActiveTagFilter(null)} style={{ marginTop: 12, color: C.accent, fontSize: 13 }}>Clear filter</button>
+                    <div style={{ fontSize: 14 }}>
+                      {activeTagFilter ? `No one nearby with tag "${activeTagFilter === AVAIL_FILTER ? 'Available' : activeTagFilter}"` : 'No one nearby'}
+                    </div>
+                    {activeTagFilter && (
+                      <button onClick={() => setActiveTagFilter(null)} style={{ marginTop: 12, color: C.accent, fontSize: 13 }}>Clear filter</button>
+                    )}
                   </div>
                 )}
                 {filtered.map(u => {
