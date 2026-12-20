@@ -12,7 +12,7 @@ const COLLAPSED_KEY = 'he_empty_map_collapsed'
 const GOAL = 3
 
 function readCollapsed() { try { return localStorage.getItem(COLLAPSED_KEY) === '1' } catch { return false } }
-function writeCollapsed(v: boolean) { try { v ? localStorage.setItem(COLLAPSED_KEY, '1') : localStorage.removeItem(COLLAPSED_KEY) } catch { /* private mode */ } }
+function writeCollapsed(v: boolean) { try { if (v) localStorage.setItem(COLLAPSED_KEY, '1'); else localStorage.removeItem(COLLAPSED_KEY) } catch { /* private mode */ } }
 
 export function EmptyMapCard({ coords, nights, pushState, onEnablePush, onInstall, onOpenNight }: {
   coords: { lat: number; lng: number } | null

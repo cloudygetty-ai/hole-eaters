@@ -1143,7 +1143,7 @@ function useWebRTC(roomId: string, myProfile: Partial<Profile>, enabled: boolean
         const offer = await pc.createOffer()
         await pc.setLocalDescription(offer)
         channelRef.current?.send({ type: 'broadcast', event: 'offer', payload: { from: myId, to: targetId, sdp: pc.localDescription, meta: myMeta } })
-      } catch {}
+      } catch { /* renegotiation race (peer already left/closed) — the leave/offer handlers clean up the connection */ }
     }
 
     peers.current.set(targetId, pc)
@@ -3389,7 +3389,7 @@ export default function App() {
     // Show cached profile immediately (no flash)
     const cached = localStorage.getItem('he_local_profile')
     if (cached) {
-      try { setMyProfile(JSON.parse(cached)) } catch {}
+      try { setMyProfile(JSON.parse(cached)) } catch { /* corrupt cache entry — ignore, Supabase fetch below is the source of truth */ }
     }
   }, [])
 
@@ -3422,7 +3422,9 @@ export default function App() {
         // Covers both a lost session (new anon ID) and an earlier save that never reached the DB
         if (cached && cachedUserId) {
           try {
-            const { location: _loc, created_at: _c, updated_at: _u, ...profile } = JSON.parse(cached)
+            // location/created_at/updated_at are stripped: they're stale from the old session and
+            // would otherwise overwrite fresh server-assigned values on restore
+            const { location: _location, created_at: _createdAt, updated_at: _updatedAt, ...profile } = JSON.parse(cached)
             // A stale status would come back to life on restore; it's set fresh from the picker instead
             delete profile.cruising_status; delete profile.available_until
             const restored = { ...profile, id: user.id, is_anon: false }
@@ -3432,7 +3434,7 @@ export default function App() {
               localStorage.setItem('he_local_profile', JSON.stringify(saved))
               localStorage.setItem('he_profile_user_id', user.id)
             })
-          } catch {}
+          } catch { /* corrupt cached profile JSON — nothing to restore, user re-onboards */ }
         }
       }
     }).catch(err => console.error('[profile] load failed', err))
@@ -3450,13 +3452,6 @@ export default function App() {
       const dLon = (lon2 - lon1) * Math.PI / 180
       const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a))
-    }
-
-    // @ts-ignore
-    function fmtDistance(m: number): string {
-      if (m < 50) return 'right here'
-      if (m < 1000) return `${Math.round(m / 10) * 10}m`
-      return `${(m / 1609.34).toFixed(1)}mi`
     }
 
     let lastFix: { lat: number; lng: number } | null = null

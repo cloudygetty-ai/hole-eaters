@@ -18,6 +18,11 @@ export default defineConfig([
     languageOptions: {
       globals: globals.browser,
     },
+    rules: {
+      // Allow an intentionally-discarded destructured/parameter binding to be named `_foo`
+      // instead of forcing an eslint-disable comment at every such call site.
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', destructuredArrayIgnorePattern: '^_' }],
+    },
   },
   {
     // Test-only mock of Supabase's wire protocol: RPC args and DB rows are
