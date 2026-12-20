@@ -2,9 +2,9 @@ import { test, expect } from '@playwright/test'
 import { FakeBackend } from './fake-backend'
 import { openAs, openProfile, uid } from './helpers'
 
-// Report and Block wherever you meet someone (1:1 chat, Whore-izon), and Unblock from Privacy settings.
+// Report and Block wherever you meet someone (1:1 chat, The Buffet), and Unblock from Privacy settings.
 
-const ME = { id: uid(51), email: 'me51@example.com' } // Whore-izon needs an account
+const ME = { id: uid(51), email: 'me51@example.com' } // The Buffet needs an account
 const HIM = { id: uid(52) }
 
 function seed() {
@@ -69,12 +69,12 @@ test('1:1 chat: block asks first, then leaves the chat', async ({ browser }) => 
   await expect(page.getByPlaceholder('Message…')).toHaveCount(0)
 })
 
-test('Whore-izon: report from a name includes the message, block hides their posts', async ({ browser }) => {
+test('The Buffet: report from a name includes the message, block hides their posts', async ({ browser }) => {
   const backend = seed()
   backend.insert('global_messages', { sender_id: HIM.id, content: 'buy followers at my site', media_url: null, media_type: null })
   backend.insert('global_messages', { sender_id: null, content: '👻 anonymous hello', media_url: null, media_type: null })
   const { page, problems } = await openAs(browser, backend, ME)
-  await page.getByText('Whore-izon', { exact: true }).last().click()
+  await page.getByText('The Buffet', { exact: true }).last().click()
   await expect(page.getByText('buy followers at my site')).toBeVisible()
   // Ghost posts have no sender to report or block
   await expect(page.getByRole('button', { name: /report or block/ })).toHaveCount(1)
@@ -86,7 +86,7 @@ test('Whore-izon: report from a name includes the message, block hides their pos
   await expect(page.getByText('Report submitted')).toBeVisible()
   expect(backend.t('reports')[0]).toMatchObject({
     reporter_id: ME.id, reported_id: HIM.id, reason: 'spam',
-    details: 'Reported from Whore-izon. Their message: "buy followers at my site"',
+    details: 'Reported from The Buffet. Their message: "buy followers at my site"',
   })
   await page.getByRole('button', { name: '🚫 Block HimTest too' }).click()
   await expect.poll(() => backend.t('blocks').map(b => b.blocked)).toEqual([HIM.id])

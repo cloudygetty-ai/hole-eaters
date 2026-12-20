@@ -72,7 +72,7 @@ export async function showLocalNotification(title: string, body: string, tag: st
       tag,
       data: { url },
     })
-  } catch (e) {
+  } catch {
     // Fallback to Notification API if SW isn't ready
     new Notification(title, { body, icon: '/icons/icon-192.png', tag })
   }
@@ -103,6 +103,6 @@ export async function notify(title: string, body: string, tag: string, url = '/'
 // ─── iOS only delivers web push to apps added to the Home Screen ──────────
 export function isIosBrowserTab(): boolean {
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent)
-  const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
   return ios && !standalone
 }

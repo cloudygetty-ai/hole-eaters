@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { submitReport, getProfileCards, type Profile, type ReportReason } from '../lib/supabase'
 import { MediaImg } from './Media'
 
-// Report, Block and Unblock, shared by profiles, 1:1 chats, Whore-izon and Pulse Rooms.
+// Report, Block and Unblock, shared by profiles, 1:1 chats, The Buffet and Pulse Rooms.
 // Blocks are enforced on the server (see supabase/migrations/20261030100000_security_audit_phase1.sql);
 // these components only collect the person's choice and hand it to the caller.
 
