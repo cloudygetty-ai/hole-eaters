@@ -1500,6 +1500,28 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
     const loadTimer = setTimeout(() => { if (!map.loaded()) rebuild('style load timed out') }, MAP_LOAD_TIMEOUT_MS)
     map.on('webglcontextlost', () => rebuild('WebGL context lost'))
     map.on('error', (e: maplibregl.ErrorEvent) => console.warn('[map]', e.error?.message ?? e))
+    // The "dark" basemap style references sprite images (e.g. "wood-pattern" for forest
+    // landcover) that its own sprite sheet doesn't actually ship — an upstream style gap,
+    // not something in our control. Rather than leave those fills transparent and spam the
+    // console, synthesize a subtle hatch texture on demand so any missing pattern still reads
+    // as texture against the dark basemap.
+    map.on('styleimagemissing', (e) => {
+      if (map.hasImage(e.id)) return
+      const size = 16
+      const canvas = document.createElement('canvas')
+      canvas.width = size
+      canvas.height = size
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)'
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(0, size); ctx.lineTo(size, 0)
+      ctx.moveTo(-size / 2, size / 2); ctx.lineTo(size / 2, -size / 2)
+      ctx.moveTo(size / 2, size * 1.5); ctx.lineTo(size * 1.5, size / 2)
+      ctx.stroke()
+      map.addImage(e.id, ctx.getImageData(0, 0, size, size))
+    })
     map.on('load', () => {
       clearTimeout(loadTimer)
       triesRef.current = 0
