@@ -85,3 +85,23 @@ test('under-18 can\'t get past the first step', async ({ browser }) => {
   await expect(page.getByRole('button', { name: /18\+ — let me in/ })).toBeDisabled()
   await expect(page.getByText('Hole Eaters is for adults 18 and over.')).toBeVisible()
 })
+
+test('new member is asked for alerts a few seconds after joining, even with location off', async ({ browser }) => {
+  const backend = new FakeBackend()
+  const { context, page } = await openAs(browser, backend, { id: uid(14) }, { signedIn: false })
+  // A phone that supports web push and hasn't been asked yet
+  await context.addInitScript(() => {
+    if (!('PushManager' in window)) Object.defineProperty(window, 'PushManager', { value: class PushManager {}, configurable: true })
+    if (!('Notification' in window)) Object.defineProperty(window, 'Notification', { value: class Notification { static requestPermission = async () => 'default' }, configurable: true })
+    Object.defineProperty(Notification, 'permission', { get: () => 'default', configurable: true })
+  })
+  await page.reload()
+  await page.getByPlaceholder('Your name or handle').fill('AlertTest')
+  await page.getByPlaceholder('Age (18+)').fill('27')
+  await page.getByRole('button', { name: /18\+ — let me in/ }).click()
+  await page.getByRole('button', { name: /Not now/ }).click()
+
+  // Well before the 45-second fallback
+  await expect(page.getByText('Get pinged when someone near you is out')).toBeVisible({ timeout: 12_000 })
+  await expect(page.getByRole('button', { name: 'Turn on alerts' })).toBeVisible()
+})

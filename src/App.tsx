@@ -3283,6 +3283,8 @@ export default function App() {
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null)
   // Location permission state (drives the "location is blocked" help) and Go Live mode
   const [locStatus, setLocStatus] = useState<LocStatus>('pending')
+  // True only in the visit where this person finished onboarding (drives the early alert ask)
+  const [justJoined, setJustJoined] = useState(false)
   const [locRetry, setLocRetry] = useState(0)
   const [liveEndsAt, setLiveEndsAt] = useState<number | null>(null)
   const liveRef = useRef(false)
@@ -3378,6 +3380,16 @@ export default function App() {
     const t = setTimeout(() => askForAlerts('idle'), 45_000)
     return () => clearTimeout(t)
   }, [user, myProfile?.name, mapIsEmpty, askForAlerts])
+
+  // New members often leave within a minute of finishing their profile, and many skip location, so
+  // the empty-map ping never shows and the 45 s fallback above comes too late. Ask once, a few seconds
+  // after joining, unless the empty-map card (which carries its own ping) is on screen. While the OS
+  // location prompt is still open, wait longer so the two prompts don't stack.
+  useEffect(() => {
+    if (!justJoined || !user || mapIsEmpty) return
+    const t = setTimeout(() => askForAlerts('idle'), locStatus === 'pending' ? 15_000 : 4_000)
+    return () => clearTimeout(t)
+  }, [justJoined, user, mapIsEmpty, locStatus, askForAlerts])
 
   useEffect(() => {
     const min = setTimeout(() => setSplashMinDone(true), 1600)
@@ -3606,6 +3618,7 @@ export default function App() {
     localStorage.setItem('he_profile_user_id', currentUser.id)
     claimStoredReferral().catch(() => {})
     claimSignupSource().catch(() => {})
+    setJustJoined(true)
     return null
   }
 
