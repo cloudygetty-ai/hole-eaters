@@ -1,3 +1,5 @@
+import { useBackClose } from '../lib/backStack'
+import { NavButton } from './NavButton'
 import { useState } from 'react'
 import { TOD_LEVELS, todLabel, todLevelMeta, todText, type TodKind, type TodLevel, type TodPrompt } from '../lib/truthOrDare'
 
@@ -6,13 +8,14 @@ export interface TodTheme { accent: string; surf2: string; surf3: string; border
 
 /** Bottom sheet: pick a level, then Truth / Dare / Surprise me. */
 export function TodPicker({ onSend, onClose, theme: t }: { onSend: (kind: TodKind, level: TodLevel) => void; onClose: () => void; theme: TodTheme }) {
+  useBackClose(onClose)
   const [level, setLevel] = useState<TodLevel>('mild')
   const btn = (primary: boolean) => ({ flex: 1, padding: '14px 0', borderRadius: 14, fontWeight: 800, fontSize: 15, background: primary ? t.accent : t.surf3, color: primary ? '#fff' : t.text, border: `1px solid ${primary ? t.accent : t.border2}` })
   return (
     <div role="dialog" aria-label="Truth or Dare" style={{ padding: '16px 14px 18px', background: t.surf2, borderTop: `1px solid ${t.border2}` }}>
       <div style={{ display: 'flex', alignItems: 'center', marginBottom: 12 }}>
         <div style={{ flex: 1, fontWeight: 800, fontSize: 15 }}>🎲 Truth or Dare</div>
-        <button aria-label="Close" onClick={onClose} style={{ color: t.dim, fontSize: 16 }}>✕</button>
+        <NavButton kind="close" label="Close" onClick={onClose} />
       </div>
       <div role="radiogroup" aria-label="Heat level" style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
         {TOD_LEVELS.map(l => (
