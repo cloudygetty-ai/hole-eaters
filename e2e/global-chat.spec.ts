@@ -6,31 +6,31 @@ const ME = { id: uid(41), email: 'me41@example.com' } // global chat needs an ac
 const GUEST = { id: uid(42) } // no email = anonymous session
 
 for (const device of [{ name: 'iPhone-size', width: 390, height: 664 }, { name: 'small phone', width: 360, height: 560 }]) {
-  test(`Whore-izon: message box visible and usable (${device.name})`, async ({ browser }) => {
+  test(`The Buffet: message box visible and usable (${device.name})`, async ({ browser }) => {
     const backend = new FakeBackend()
     backend.addProfile({ id: ME.id, name: 'MeTest' })
     const { page, problems } = await openAs(browser, backend, ME)
     await page.setViewportSize({ width: device.width, height: device.height })
-    await page.getByText('Whore-izon', { exact: true }).last().click()
+    await page.getByText('The Buffet', { exact: true }).last().click()
     const box = page.getByPlaceholder('say something filthy...')
     await expect(box).toBeVisible()
     // Not hidden behind the tab bar: the element actually under the box's center is the box
     const onTop = await box.evaluate(el => { const r = el.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el })
     expect(onTop).toBe(true)
-    await box.fill('hello Whore-izon')
+    await box.fill('hello The Buffet')
     await box.press('Enter')
-    await expect.poll(() => backend.t('global_messages').map(m => m.content)).toContain('hello Whore-izon')
-    await expect(page.getByText('hello Whore-izon')).toBeVisible()
+    await expect.poll(() => backend.t('global_messages').map(m => m.content)).toContain('hello The Buffet')
+    await expect(page.getByText('hello The Buffet')).toBeVisible()
     expect(problems).toEqual([])
   })
 }
 
-test('Whore-izon: sessions without an account see the create-account gate', async ({ browser }) => {
+test('The Buffet: sessions without an account see the create-account gate', async ({ browser }) => {
   const backend = new FakeBackend()
   backend.addProfile({ id: GUEST.id, name: 'GuestTest' })
   const { page, problems } = await openAs(browser, backend, GUEST)
-  await page.getByText('Whore-izon', { exact: true }).last().click()
-  await expect(page.getByText('Whore-izon is members-only.')).toBeVisible()
+  await page.getByText('The Buffet', { exact: true }).last().click()
+  await expect(page.getByText('The Buffet is members-only.')).toBeVisible()
   await expect(page.getByPlaceholder('say something filthy...')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Keep my spot' })).toBeVisible()
   expect(problems).toEqual([])

@@ -63,3 +63,7 @@ html, body, #root {
     @apply bg-background text-foreground;
   }
 }
+
+/* Header labels that drop on small phones so the top bar stays on one line */
+@media (max-width: 400px) { .he-hide-narrow { display: none !important; } }
+@media (max-width: 370px) { .he-hide-xnarrow { display: none !important; } }

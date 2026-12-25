@@ -16,7 +16,7 @@ function seed() {
 
 async function chatWith(page: import('@playwright/test').Page, name: string) {
   await openProfile(page, name)
-  await page.getByRole('button', { name: '💬 Message' }).click()
+  await page.getByRole('button', { name: 'Message', exact: true }).click()
   await expect(page.getByText('end-to-end encrypted')).toBeVisible()
 }
 
@@ -32,8 +32,8 @@ test('text, sticker and photo are end-to-end encrypted between two people', asyn
 
   await chatWith(alex.page, 'BenTest')
   const SECRET = 'meet me at the side door 9pm'
-  await alex.page.getByPlaceholder('Say something...').fill(SECRET)
-  await alex.page.getByPlaceholder('Say something...').press('Enter')
+  await alex.page.getByPlaceholder('Message…').fill(SECRET)
+  await alex.page.getByPlaceholder('Message…').press('Enter')
   await expect(alex.page.getByText(SECRET)).toBeVisible()
 
   // Server copy: no plaintext, only an envelope wrapped for both people's devices
@@ -52,7 +52,7 @@ test('text, sticker and photo are end-to-end encrypted between two people', asyn
 
   // Photo with GPS → stripped, then encrypted before upload
   await alex.page.locator('input[type=file][accept="image/*,video/*"]').setInputFiles(GPS_PHOTO)
-  await alex.page.getByPlaceholder('Say something...').press('Enter')
+  await alex.page.getByPlaceholder('Message…').press('Enter')
   await expect.poll(() => [...backend.files.keys()].filter(k => k.startsWith('chat/')).length).toBe(1)
   const [path, file] = [...backend.files.entries()].find(([k]) => k.startsWith('chat/'))!
   expect(path).toMatch(new RegExp(`^chat/[0-9a-f-]{36}/${ALEX.id}/`))
@@ -85,8 +85,8 @@ test('messaging someone who has no device key yet is refused, not sent in plaint
   const backend = seed()
   const alex = await openAs(browser, backend, ALEX)
   await chatWith(alex.page, 'BenTest') // Ben never opened the new app
-  await alex.page.getByPlaceholder('Say something...').fill('hello?')
-  await alex.page.getByPlaceholder('Say something...').press('Enter')
+  await alex.page.getByPlaceholder('Message…').fill('hello?')
+  await alex.page.getByPlaceholder('Message…').press('Enter')
   await expect(alex.page.getByText(/BenTest needs to open Hole Eaters once/)).toBeVisible()
   expect(backend.t('messages')).toHaveLength(0)
 })

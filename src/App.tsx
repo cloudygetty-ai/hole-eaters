@@ -3,6 +3,9 @@ import * as maplibregl from "maplibre-gl";
 import { SpotSheet, AddSpotSheet, SpotsReviewQueue, type SpotsTheme } from './components/Spots'
 import { spotMarkerEl } from './lib/spotMarker'
 import { MediaImg, MediaVideo } from './components/Media'
+import { NavButton, StickyClose } from './components/NavButton'
+import { EnlargeablePhoto } from './components/PhotoViewer'
+import { useBackClose } from './lib/backStack'
 import { LocationBlockedBanner, GoLiveButton, type LiveTheme } from './components/LiveAndLocation'
 import { holdWakeLock, watchLocationPermission, LIVE_MAX_MS, LIVE_SYNC_MS, NORMAL_SYNC_MS, type LocStatus, deferLocation, clearLocationDeferred, locationDeferred, requestLocationOnce } from './lib/goLive'
 import { C as V, F as VF, T as VTYPE } from './styles/tokens'
@@ -14,7 +17,7 @@ import { ArrowUp, ChevronDown, Video, VideoOff } from 'lucide-react'
 import "maplibre-gl/dist/maplibre-gl.css";
 import { pushSupported, requestPushPermission, subscribeToPush, unsubscribeFromPush, isIosBrowserTab, notify, onInAppNotification } from './lib/push'
 import { supabase, savePushSubscription, deletePushSubscription, getLikesReceived, startConversation, isMutualMatch, signInAnon, signUpEmail, signInEmail, upgradeAnon, sendPasswordReset, logProfileView, getProfileViews, markMessagesRead, getUnreadCounts, upsertProfile, updateLocation, setOnline, getNearbyUsers, likeUser, getMatches, getMessages, subscribeToMessages, uploadMedia, getGlobalMessages, sendGlobalMessage, subscribeToGlobalChat, checkIsAdmin, getAdminStats, getAllProfiles, getReports, updateReportStatus, banUser, unbanUser, getBans, sendSignInLink, PROFILE_COLUMNS, getMyPrivate, savePrivacy, saveTimezone, getResponsiveness, getChatPrefs, type Privacy, ensureUserId, signChatMedia, blockUser, unblockUser, getBlockedIds, postGlobalMessage, getReviewSummary, getFlaggedReviews, moderateReview, type ReviewSummary, type FlaggedReview } from './lib/supabase'
-import type { Profile, Match, Message, ReportStatus, GlobalMessage } from './lib/supabase'
+import type { Profile, Match, Message, Report, Ban, ReportStatus, GlobalMessage } from './lib/supabase'
 import { claimStoredReferral, claimSignupSource } from './lib/referrals'
 import { logPromoVisit } from './lib/promo'
 import { PromoStats } from './components/PromoStats'
@@ -51,8 +54,12 @@ import { AccountGate } from './components/AccountGate'
 import { usePulseRooms, PULSE_TTL, type PulseRoom } from './lib/pulseRooms'
 import { useNights, nightWhen, type Night } from './lib/nights'
 import { EmptyMapCard } from './components/EmptyMapCard'
+import { alertAskCopy, canAskForAlerts, markAlertAsked, type AlertReason } from './lib/alertAsk'
 import { NightSheet, SpotNights, type NightCallbacks } from './components/Nights'
 import { VideoModeration } from './components/VideoModeration'
+import { AVAIL_DURATIONS, clearAvailable, durationLabel, liveStatus, setAvailable, timeLeft, type AvailMinutes } from './lib/availability'
+import { TrioInbox, TrioInviteSheet, type TrioTheme } from './components/Trios'
+import { getLastActivity, shortAgo, type LastActivity } from './lib/inbox'
 
 // ─── Design Tokens ────────────────────────────────────────────────────────────
 const C = {
@@ -73,11 +80,13 @@ const ST: SpotsTheme = { bg: C.bg, surface: C.surface, surf2: C.surf2, surf3: C.
 const RT: ReviewsTheme = { accent: C.accent, surf3: C.surf3, border: C.border, border2: C.border2, text: C.text, muted: C.muted, dim: C.dim, green: C.green, amber: C.amber, orange: C.orange, red: '#ef4444' }
 const DIS = { surf2: C.surf2, surf3: C.surf3, border: C.border, text: C.text, muted: C.muted, dim: C.dim, green: C.green }
 const VT: VideoTheme = { bg: C.bg, surface: C.surface, surf2: C.surf2, surf3: C.surf3, border: C.border, border2: C.border2, text: C.text, dim: C.dim, muted: C.muted, accent: C.accent, font: FONT }
+const AVAIL_FILTER = '__available' // list filter value for 'Available now'
+const TRT: TrioTheme = { surface: C.surface, surf2: C.surf2, surf3: C.surf3, border: C.border, border2: C.border2, text: C.text, muted: C.muted, dim: C.dim, accent: C.accent, green: C.green, amber: C.amber }
 const APP_VERSION = '1.0.0'
 const CHANGELOG: { v: string; date: string; items: string[] }[] = [
   { v: '1.0.0', date: '2026', items: [
     'Live Pulse Rooms — proximity-gated ephemeral chat rooms',
-    'Ghost Mode — invisible on map, anonymous in Whore-izon',
+    'Ghost Mode — invisible on map, anonymous in The Buffet',
     'Voice notes in 1:1 chat',
     'Who Viewed Me log',
     'Email auth with password reset',
@@ -215,7 +224,7 @@ function MyPin({ profile, pos, onMove, isGhost }: { profile: Partial<Profile>; p
     if (!r) return
     dragging.current = true; setIsDragging(true)
     origin.current = { mx: e.clientX, my: e.clientY, px: pos.x, py: pos.y, rw: r.width, rh: r.height }
-    window.addEventListener('pointermove', onMove_ as any)
+    window.addEventListener('pointermove', onMove_)
     window.addEventListener('pointerup', onUp)
   }
   const onMove_ = (e: PointerEvent) => {
@@ -223,7 +232,7 @@ function MyPin({ profile, pos, onMove, isGhost }: { profile: Partial<Profile>; p
     const { mx, my, px, py, rw, rh } = origin.current
     onMove({ x: Math.max(4, Math.min(96, px + ((e.clientX - mx) / rw) * 100)), y: Math.max(4, Math.min(96, py + ((e.clientY - my) / rh) * 100)) })
   }
-  const onUp = () => { dragging.current = false; setIsDragging(false); window.removeEventListener('pointermove', onMove_ as any); window.removeEventListener('pointerup', onUp) }
+  const onUp = () => { dragging.current = false; setIsDragging(false); window.removeEventListener('pointermove', onMove_); window.removeEventListener('pointerup', onUp) }
 
   if (isGhost) return (
     <div style={{ position: 'absolute', left: `${pos.x}%`, top: `${pos.y}%`, animation: 'ghostFloat 3s ease-in-out infinite', zIndex: 100 }}>
@@ -251,7 +260,9 @@ function MyPin({ profile, pos, onMove, isGhost }: { profile: Partial<Profile>; p
 
 // ─── Profile Drawer ───────────────────────────────────────────────────────────
 function ProfileDrawer({ user, myId, onClose, onLike, onMessage, onTap, onBlock, onPass }: { user: SeedWithAI | (Profile & { isSeed?: false }); myId: string; onClose: () => void; onLike: () => void; onMessage: () => void; onTap: (stickerUrl: string) => void; onBlock: (id: string) => void; onPass: (id: string) => void }) {
+  useBackClose(onClose)
   const [showTap, setShowTap] = useState(false)
+  const [showTrio, setShowTrio] = useState(false)
   const [tab, setTab] = useState<'profile' | 'reviews' | 'report'>('profile')
   const [liked, setLiked] = useState(false)
   const [reviewSummary, setReviewSummary] = useState<ReviewSummary | null>(null)
@@ -270,12 +281,12 @@ function ProfileDrawer({ user, myId, onClose, onLike, onMessage, onTap, onBlock,
     <div style={{ position: 'fixed', inset: 0, zIndex: 500, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
       <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }} onClick={onClose} />
       <div style={{ position: 'relative', background: C.surf2, borderRadius: '20px 20px 0 0', padding: '0 0 32px', animation: 'slideUp 0.25s ease', maxHeight: '85vh', overflow: 'auto' }}>
-        <CoverBanner url={(user as Profile).details?.cover_url} videoUrl={(user as any).video_url} height={150} accent={user.color} rounded>
-          <button aria-label="Close profile" onClick={onClose} style={{ position: 'absolute', top: 14, right: 14, width: 30, height: 30, borderRadius: '50%', background: 'rgba(0,0,0,0.45)', color: C.text, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2 }}>✕</button>
-          {user.cruising_status && <div style={{ position: 'absolute', bottom: 12, right: 14, background: C.amber, color: '#000', padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, zIndex: 2 }}>{user.cruising_status}</div>}
+        <StickyClose label="Close profile" onClick={onClose} />
+        <CoverBanner url={user.details?.cover_url} videoUrl={user.video_url} height={150} accent={user.color} rounded>
+          {liveStatus(user) && <div style={{ position: 'absolute', bottom: 12, right: 14, background: C.amber, color: '#000', padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, zIndex: 2 }}>{liveStatus(user)}</div>}
         </CoverBanner>
         <div style={{ padding: '0 0 0 30px', marginTop: -44, marginBottom: 8, position: 'relative', zIndex: 2 }}>
-          <Avatar user={user} size={84} />
+          <div style={{ width: 84 }}><EnlargeablePhoto person={user}><Avatar user={user} size={84} /></EnlargeablePhoto></div>
         </div>
         <div style={{ display: 'flex', borderBottom: `1px solid ${C.border}`, padding: '0 20px' }}>
           {(['profile', 'reviews', 'report'] as const).map(t => (
@@ -286,9 +297,9 @@ function ProfileDrawer({ user, myId, onClose, onLike, onMessage, onTap, onBlock,
           {tab === 'profile' && (
             <div>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 6 }}>
-                <span style={{ fontSize: 22, fontWeight: 800 }}>{user.name}</span>
+                <span style={{ fontSize: 22, fontWeight: 800, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user.name}</span>
                 <span style={{ fontSize: 16, color: C.muted }}>{user.age}</span>
-                <span style={{ marginLeft: 'auto', fontSize: 12, color: user.color, background: `${user.color}22`, padding: '3px 10px', borderRadius: 20, fontWeight: 600 }}>{user.role}</span>
+                <span style={{ marginLeft: 'auto', fontSize: 12, color: user.color, background: `${user.color}22`, padding: '3px 10px', borderRadius: 20, fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0 }}>{user.role}</span>
               </div>
               {(user.spotlight || user.founder) && (
                 <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}><PerkChips spotlight={user.spotlight} founder={user.founder} /></div>
@@ -332,18 +343,21 @@ function ProfileDrawer({ user, myId, onClose, onLike, onMessage, onTap, onBlock,
             </div>
           )}
         </div>
-        <div style={{ display: 'flex', gap: 10, padding: '8px 20px 0' }}>
+        <div style={{ display: 'flex', gap: 8, padding: '8px 20px 0' }}>
           {!user.isSeed && (
             <button onClick={() => onPass(user.id)} style={{ width: 46, height: 46, borderRadius: 12, background: 'rgba(107,114,128,0.12)', border: '1px solid rgba(107,114,128,0.25)', color: C.dim, fontWeight: 700, fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }} aria-label="Pass">✕</button>
           )}
-          <button onClick={() => { setLiked(true); onLike() }} style={{ flex: 1, padding: '13px', borderRadius: 12, background: liked ? `${C.accent}33` : C.surf3, border: `1px solid ${liked ? C.accent : C.border2}`, color: liked ? C.accent : C.text, fontWeight: 700, fontSize: 14 }}>
-            {liked ? '❤️ Liked' : '🤙 Like'}
+          <button aria-label={liked ? 'Liked' : 'Like'} onClick={() => { setLiked(true); onLike() }} style={{ flex: 1, height: 46, padding: '0 10px', whiteSpace: 'nowrap', minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, background: liked ? `${C.accent}33` : C.surf3, border: `1px solid ${liked ? C.accent : C.border2}`, color: liked ? C.accent : C.text, fontWeight: 700, fontSize: 14 }}>
+            <span aria-hidden="true">{liked ? '❤️' : '🤙'}</span><span className="he-hide-xnarrow">{liked ? 'Liked' : 'Like'}</span>
           </button>
           {!user.isSeed && (
             <button aria-label="Send a tap" onClick={() => setShowTap(true)} style={{ width: 46, height: 46, borderRadius: 12, background: `${C.accent}18`, border: `1px solid ${C.accent}44`, fontSize: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>🍑</button>
           )}
           {!user.isSeed && (
-            <button onClick={onMessage} style={{ flex: 1, padding: '13px', borderRadius: 12, background: C.surf3, border: `1px solid ${C.border2}`, fontWeight: 700, fontSize: 14 }}>💬 Message</button>
+            <button onClick={onMessage} style={{ flex: 1.2, height: 46, padding: '0 10px', whiteSpace: 'nowrap', minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, background: C.accent, color: '#fff', fontWeight: 800, fontSize: 14 }}><span className="he-hide-xnarrow" aria-hidden="true">💬</span><span>Message</span></button>
+          )}
+          {!user.isSeed && myId && (
+            <button aria-label={`Invite ${user.name} to a 3-way`} title="Invite to a 3-way" onClick={() => setShowTrio(true)} style={{ width: 46, height: 46, borderRadius: 12, background: C.surf3, border: `1px solid ${C.border2}`, fontSize: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>👥</button>
           )}
           {user.isSeed && (
             <button onClick={onMessage} style={{ flex: 1, padding: '13px', borderRadius: 12, background: `${user.color}18`, border: `1px solid ${user.color}44`, color: user.color, fontWeight: 700, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
@@ -352,6 +366,7 @@ function ProfileDrawer({ user, myId, onClose, onLike, onMessage, onTap, onBlock,
           )}
         </div>
       </div>
+      {showTrio && <TrioInviteSheet theme={TRT} myId={myId} third={user} onClose={() => setShowTrio(false)} onSent={() => { setShowTrio(false); showError(`👥 Invite sent. ${user.name} and your partner both need to say yes.`) }} />}
       {showTap && <StickerPicker title={`Send ${user.name} a tap`} onPick={url => { setShowTap(false); onTap(url) }} onClose={() => setShowTap(false)} background={C.surf2} border={C.border2} />}
     </div>
   )
@@ -359,6 +374,7 @@ function ProfileDrawer({ user, myId, onClose, onLike, onMessage, onTap, onBlock,
 
 // ─── Chat Screen ──────────────────────────────────────────────────────────────
 function ChatScreen({ match, myId, other, onBack, onBlock, myPrivacy = {} }: { match: Match; myId: string; other: Profile; onBack: () => void; onBlock: (id: string) => void; myPrivacy?: Privacy }) {
+  useBackClose(onBack)
   const [safetyOpen, setSafetyOpen] = useState(false)
   // Video calls only when neither of you turned them off; received photos blurred until tapped if you asked
   const [videoAllowed, setVideoAllowed] = useState(!myPrivacy.video_off)
@@ -398,6 +414,7 @@ function ChatScreen({ match, myId, other, onBack, onBlock, myPrivacy = {} }: { m
   const [showStickers, setShowStickers] = useState(false)
   // 1-on-1 video call
   const [videoCall, setVideoCall] = useState(false)
+  useBackClose(() => setVideoCall(false), videoCall)
   const myProfilePartial: Partial<Profile> = { id: myId }
   const { streams, micOn, camOn, toggleMic, toggleCam, error: videoError } = useWebRTC(`dm_${match.id}`, myProfilePartial, videoCall)
   // Voice note state
@@ -535,7 +552,7 @@ function ChatScreen({ match, myId, other, onBack, onBlock, myPrivacy = {} }: { m
             ) : (
               <VideoGrid streams={streams} />
             )}
-            <div style={{ position: 'absolute', top: 16, left: 0, right: 0, textAlign: 'center' }}>
+            <div style={{ position: 'absolute', top: 'calc(16px + env(safe-area-inset-top))', left: 0, right: 0, textAlign: 'center' }}>
               <div style={{ display: 'inline-block', background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)', borderRadius: 20, padding: '6px 14px', fontSize: 13, fontWeight: 700, color: '#fff' }}>
                 {other.emoji} {other.name}
               </div>
@@ -548,9 +565,9 @@ function ChatScreen({ match, myId, other, onBack, onBlock, myPrivacy = {} }: { m
           </div>
         </div>
       )}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', background: C.surface, borderBottom: `1px solid ${C.border}` }}>
-        <button aria-label="Go back" onClick={onBack} style={{ color: C.muted, fontSize: 20 }}>←</button>
-        <Avatar user={other} size={36} />
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 'calc(8px + env(safe-area-inset-top)) 16px 8px', background: C.surface, borderBottom: `1px solid ${C.border}` }}>
+        <NavButton kind="back" label="Go back" onClick={onBack} />
+        <EnlargeablePhoto person={other}><Avatar user={other} size={36} /></EnlargeablePhoto>
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 15 }}>{other.name}</div>
           <div style={{ fontSize: 11, color: other.online ? C.green : C.dim }}>{other.online ? 'Online' : 'Offline'}</div>
@@ -671,10 +688,10 @@ function ChatScreen({ match, myId, other, onBack, onBlock, myPrivacy = {} }: { m
           <button aria-label={recording ? 'Stop recording' : 'Record voice note'} onClick={recording ? stopRecording : startRecording} style={{ width: 40, height: 40, borderRadius: 10, background: recording ? 'rgba(239,68,68,0.2)' : C.surf2, color: recording ? '#ef4444' : C.muted, fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>🎙️</button>
         )}
         {!audioUrl && !recording && (
-          <input value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && !e.shiftKey && send()} placeholder="Say something..." style={{ flex: 1, background: C.surf2, border: `1px solid ${C.border2}`, borderRadius: 10, padding: '10px 14px', color: C.text, fontSize: 14, outline: 'none' }} />
+          <input value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && !e.shiftKey && send()} placeholder="Message…" style={{ flex: 1, minWidth: 0, background: C.surf2, border: `1px solid ${C.border2}`, borderRadius: 10, padding: '10px 14px', color: C.text, fontSize: 14, outline: 'none' }} />
         )}
         {audioUrl && <div style={{ flex: 1 }} />}
-        <button onClick={send} disabled={uploading || recording} style={{ width: 40, height: 40, borderRadius: 10, background: (input.trim() || audioUrl || previewFile) && !recording ? C.accent : C.surf3, color: '#fff', fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, opacity: uploading ? 0.5 : 1 }}>
+        <button aria-label="Send" onClick={send} disabled={uploading || recording} style={{ width: 40, height: 40, borderRadius: 10, background: (input.trim() || audioUrl || previewFile) && !recording ? C.accent : C.surf3, color: '#fff', fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, opacity: uploading ? 0.5 : 1 }}>
           <span aria-hidden="true">{uploading ? '⏳' : '↑'}</span>
         </button>
       </div>
@@ -683,19 +700,24 @@ function ChatScreen({ match, myId, other, onBack, onBlock, myPrivacy = {} }: { m
 }
 
 // ─── Matches Screen ───────────────────────────────────────────────────────────
-function MatchesScreen({ userId, blockedIds, onOpenChat, onClearUnread, onOpenProfile }: { userId: string; blockedIds: Set<string>; onOpenChat: (match: Match, other: Profile) => void; onClearUnread: (matchId: string) => void; onOpenProfile: (p: Profile) => void }) {
-  const [allMatches, setMatches] = useState<any[]>([])
+function MatchesScreen({ userId, blockedIds, unread, onOpenChat, onClearUnread, onOpenProfile }: { userId: string; blockedIds: Set<string>; unread: Record<string, number>; onOpenChat: (match: Match, other: Profile) => void; onClearUnread: (matchId: string) => void; onOpenProfile: (p: Profile) => void }) {
+  const [allMatches, setMatches] = useState<(Match & { user_a_profile: Profile | null; user_b_profile: Profile | null })[]>([])
   const [allLikers, setLikers] = useState<{ from_user: string; created_at: string; from_profile: Profile | null }[]>([])
   // Chats and likes from people you blocked leave your inbox (they come back if you unblock)
+  const [activity, setActivity] = useState<Record<string, LastActivity>>({})
+  // Most recent conversation first; chats with no messages yet sort by when they started
+  const lastAt = (m: { id: string; created_at: string }) => activity[m.id]?.at ?? m.created_at
   const matches = allMatches.filter(m => !blockedIds.has(m.user_a === userId ? m.user_b : m.user_a))
+    .sort((a, b) => lastAt(b).localeCompare(lastAt(a)))
   const likers = allLikers.filter(l => !blockedIds.has(l.from_user))
   const [loading, setLoading] = useState(true)
   useEffect(() => {
     setLoading(true)
     Promise.all([getMatches(userId), getLikesReceived(userId)]).then(([m, l]) => {
       if (m.data) setMatches(m.data)
-      if (l.data) setLikers((l.data as any[]).filter(x => x.from_profile))
+      if (l.data) setLikers((l.data as unknown as { from_user: string; created_at: string; from_profile: Profile | null }[]).filter(x => x.from_profile))
       setLoading(false)
+      if (m.data?.length) getLastActivity(m.data.map((x: { id: string }) => x.id), userId).then(setActivity)
     })
   }, [userId])
 
@@ -705,6 +727,7 @@ function MatchesScreen({ userId, blockedIds, onOpenChat, onClearUnread, onOpenPr
 
   return (
     <div style={{ padding: 16 }}>
+      <TrioInbox theme={TRT} myId={userId} blockedIds={blockedIds} />
       {likers.length > 0 && (
         <div style={{ marginBottom: 22 }}>
           <div style={sectionLabel}>🔥 Liked you · {likers.length}</div>
@@ -734,11 +757,16 @@ function MatchesScreen({ userId, blockedIds, onOpenChat, onClearUnread, onOpenPr
             <div style={{ position: 'relative' }}>
               <Avatar user={other} size={48} />
             </div>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 700, fontSize: 15 }}>{other.name}</div>
-              <div style={{ fontSize: 12, color: C.dim, marginTop: 2 }}>Since {new Date(m.created_at).toLocaleDateString()}</div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{other.name}</div>
+              <div style={{ fontSize: 12, color: unread[m.id] ? C.text : C.dim, fontWeight: unread[m.id] ? 700 : 400, marginTop: 2 }}>
+                {unread[m.id] ? 'New message' : activity[m.id] ? (activity[m.id].fromMe ? 'You sent a message' : `${other.name} sent a message`) : 'Say hi 👋'}
+              </div>
             </div>
-            <span style={{ color: C.muted, fontSize: 18 }}>›</span>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
+              <span style={{ fontSize: 11, color: unread[m.id] ? C.accent : C.dim }}>{shortAgo(lastAt(m))}</span>
+              {unread[m.id] ? <span aria-label={`${unread[m.id]} unread`} style={{ minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9, background: C.accent, color: '#fff', fontSize: 11, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{unread[m.id]}</span> : null}
+            </div>
           </div>
         )
       })}
@@ -949,7 +977,7 @@ function Onboarding({ onComplete, onSignIn }: { onComplete: (p: Partial<Profile>
             <div style={{ ...VT_LABEL, marginBottom: 10 }}>Last step</div>
             <h1 style={{ fontFamily: VF.display, fontWeight: 900, fontSize: 34, lineHeight: 1, letterSpacing: '-0.02em', margin: '0 0 16px' }}>See who&rsquo;s<br /><em style={{ fontWeight: 500, color: V.emberUp }}>around you.</em></h1>
             <p style={{ fontSize: 15, color: V.smoke, lineHeight: 1.55, margin: '0 0 12px' }}>
-              Your exact spot is never shown. Other guys see a rough distance, and only when you&rsquo;re not in Ghost Mode.
+              Your exact spot is never shown. Others see a rough distance, and only when you&rsquo;re not in Ghost Mode.
             </p>
             <p style={{ fontSize: 13, color: V.whisper, lineHeight: 1.5, margin: '0 0 24px' }}>Your phone will ask next. Tap <b style={{ color: V.ivory }}>Allow</b> to fill the map.</p>
             {saveErr && <div role="alert" style={{ color: V.emberUp, fontSize: 13, margin: '0 0 12px' }}>{saveErr}</div>}
@@ -966,6 +994,7 @@ function Onboarding({ onComplete, onSignIn }: { onComplete: (p: Partial<Profile>
 
 // ─── Street View Modal ────────────────────────────────────────────────────────
 function StreetViewModal({ lat, lng, onClose }: { lat: number; lng: number; onClose: () => void }) {
+  useBackClose(onClose)
   const apiKey = import.meta.env.VITE_GOOGLE_MAPS_KEY as string | undefined
   const embedSrc = apiKey
     ? `https://www.google.com/maps/embed/v1/streetview?key=${apiKey}&location=${lat},${lng}&heading=0&pitch=0&fov=90`
@@ -975,7 +1004,7 @@ function StreetViewModal({ lat, lng, onClose }: { lat: number; lng: number; onCl
   return (
     <div style={{ position: 'absolute', inset: 0, zIndex: 200, background: C.bg, display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', background: C.surface, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
-        <button aria-label="Close street view" onClick={onClose} style={{ color: C.muted, fontSize: 20, lineHeight: 1, padding: '4px 8px 4px 0' }}>←</button>
+        <NavButton kind="back" label="Close street view" onClick={onClose} />
         <span style={{ fontWeight: 700, fontSize: 15 }}>📷 Street View</span>
         <a href={mapsUrl} target="_blank" rel="noopener noreferrer" style={{ marginLeft: 'auto', fontSize: 12, color: C.accent, textDecoration: 'none', background: `${C.accent}22`, padding: '5px 10px', borderRadius: 8, border: `1px solid ${C.accent}44` }}>
           Open in Maps ↗
@@ -1008,6 +1037,7 @@ function PulseRoomCreateModal({ myProfile, onConfirm, onCancel }: {
   onConfirm: (name: string, color: string) => void
   onCancel: () => void
 }) {
+  useBackClose(onCancel)
   const [name, setName] = useState(`${myProfile.name ?? 'My'}'s Room`)
   const [color, setColor] = useState(C.accent)
   const roomColors = [C.accent, C.purple, C.orange, '#06b6d4', '#10b981', '#ec4899']
@@ -1069,6 +1099,14 @@ function VideoTile({ stream }: { stream: MediaStream }) {
   return <video ref={ref} autoPlay playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
 }
 
+// ─── Pulse Room video signaling payloads (sent over a Supabase Realtime broadcast channel) ─
+type PeerMeta = { name: string; emoji: string; color: string }
+type JoinPayload = { id: string; meta: PeerMeta }
+type OfferPayload = { from: string; to: string; sdp: RTCSessionDescriptionInit; meta?: Partial<PeerMeta> }
+type AnswerPayload = { from: string; to: string; sdp: RTCSessionDescriptionInit }
+type IcePayload = { from: string; to: string; candidate: RTCIceCandidateInit }
+type LeavePayload = { id: string }
+
 function useWebRTC(roomId: string, myProfile: Partial<Profile>, enabled: boolean) {
   const [streams, setStreams] = useState<{ id: string; stream: MediaStream; name: string; emoji: string; color: string }[]>([])
   const [localStream, setLocalStream] = useState<MediaStream | null>(null)
@@ -1114,7 +1152,7 @@ function useWebRTC(roomId: string, myProfile: Partial<Profile>, enabled: boolean
         const offer = await pc.createOffer()
         await pc.setLocalDescription(offer)
         channelRef.current?.send({ type: 'broadcast', event: 'offer', payload: { from: myId, to: targetId, sdp: pc.localDescription, meta: myMeta } })
-      } catch {}
+      } catch { /* renegotiation race (peer already left/closed) — the leave/offer handlers clean up the connection */ }
     }
 
     peers.current.set(targetId, pc)
@@ -1135,14 +1173,14 @@ function useWebRTC(roomId: string, myProfile: Partial<Profile>, enabled: boolean
         channelRef.current = channel
 
         channel
-          .on('broadcast', { event: 'join' }, ({ payload }: any) => {
+          .on('broadcast', { event: 'join' }, ({ payload }: { payload: JoinPayload }) => {
             if (payload.id === myId) return
             // They joined — we (polite) send offer
             const pc = createPeer(payload.id, stream, true)
             setStreams(prev => prev.some(s => s.id === payload.id) ? prev.map(s => s.id === payload.id ? { ...s, name: payload.meta.name, emoji: payload.meta.emoji, color: payload.meta.color } : s) : prev)
             pc.onnegotiationneeded?.(new Event('negotiationneeded'))
           })
-          .on('broadcast', { event: 'offer' }, async ({ payload }: any) => {
+          .on('broadcast', { event: 'offer' }, async ({ payload }: { payload: OfferPayload }) => {
             if (payload.to !== myId) return
             let pc = peers.current.get(payload.from)
             if (!pc) pc = createPeer(payload.from, stream, false)
@@ -1152,17 +1190,17 @@ function useWebRTC(roomId: string, myProfile: Partial<Profile>, enabled: boolean
             await pc.setLocalDescription(answer)
             channel.send({ type: 'broadcast', event: 'answer', payload: { from: myId, to: payload.from, sdp: pc.localDescription } })
           })
-          .on('broadcast', { event: 'answer' }, async ({ payload }: any) => {
+          .on('broadcast', { event: 'answer' }, async ({ payload }: { payload: AnswerPayload }) => {
             if (payload.to !== myId) return
             const pc = peers.current.get(payload.from)
             if (pc && pc.signalingState !== 'stable') await pc.setRemoteDescription(payload.sdp)
           })
-          .on('broadcast', { event: 'ice' }, async ({ payload }: any) => {
+          .on('broadcast', { event: 'ice' }, async ({ payload }: { payload: IcePayload }) => {
             if (payload.to !== myId) return
             const pc = peers.current.get(payload.from)
             if (pc) await pc.addIceCandidate(payload.candidate).catch(() => {})
           })
-          .on('broadcast', { event: 'leave' }, ({ payload }: any) => {
+          .on('broadcast', { event: 'leave' }, ({ payload }: { payload: LeavePayload }) => {
             peers.current.get(payload.id)?.close()
             peers.current.delete(payload.id)
             setStreams(prev => prev.filter(s => s.id !== payload.id))
@@ -1170,8 +1208,8 @@ function useWebRTC(roomId: string, myProfile: Partial<Profile>, enabled: boolean
           .subscribe(() => {
             channel.send({ type: 'broadcast', event: 'join', payload: { id: myId, meta: myMeta } })
           })
-      } catch (err: any) {
-        setError(err.message ?? 'Camera/mic denied')
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Camera/mic denied')
       }
     }
 
@@ -1217,6 +1255,7 @@ function PulseRoomOverlay({ room, myProfile, onClose, onSend, blockedIds, onBloc
 
   // Unmounting tears down WebRTC, so closing mid-call needs a second tap; disarms after 3s.
   const requestClose = () => (videoOn && !confirmClose ? setConfirmClose(true) : onClose())
+  useBackClose(requestClose)
   useEffect(() => {
     if (!confirmClose) return
     const id = setTimeout(() => setConfirmClose(false), 3000)
@@ -1479,6 +1518,28 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
     const loadTimer = setTimeout(() => { if (!map.loaded()) rebuild('style load timed out') }, MAP_LOAD_TIMEOUT_MS)
     map.on('webglcontextlost', () => rebuild('WebGL context lost'))
     map.on('error', (e: maplibregl.ErrorEvent) => console.warn('[map]', e.error?.message ?? e))
+    // The "dark" basemap style references sprite images (e.g. "wood-pattern" for forest
+    // landcover) that its own sprite sheet doesn't actually ship — an upstream style gap,
+    // not something in our control. Rather than leave those fills transparent and spam the
+    // console, synthesize a subtle hatch texture on demand so any missing pattern still reads
+    // as texture against the dark basemap.
+    map.on('styleimagemissing', (e) => {
+      if (map.hasImage(e.id)) return
+      const size = 16
+      const canvas = document.createElement('canvas')
+      canvas.width = size
+      canvas.height = size
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)'
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(0, size); ctx.lineTo(size, 0)
+      ctx.moveTo(-size / 2, size / 2); ctx.lineTo(size / 2, -size / 2)
+      ctx.moveTo(size / 2, size * 1.5); ctx.lineTo(size * 1.5, size / 2)
+      ctx.stroke()
+      map.addImage(e.id, ctx.getImageData(0, 0, size, size))
+    })
     map.on('load', () => {
       clearTimeout(loadTimer)
       triesRef.current = 0
@@ -1487,8 +1548,9 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
       setMapReady(true)
     })
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left')
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const stopFollowing = (e: any) => {
+    // Fires on drag/zoom/rotate/pitch; `originalEvent` is only set when the user caused it
+    // (vs. a programmatic map.flyTo/jumpTo), which is all every caller here checks for.
+    const stopFollowing = (e: { originalEvent?: unknown }) => {
       if (e.originalEvent) { followRef.current = false; setFollowing(false) }
     }
     map.on('dragstart', stopFollowing)
@@ -1616,7 +1678,7 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
     const stackCount = new Map<string, number>()
     nearby.forEach((u) => {
       let lat: number, lng: number
-      const loc = (u as any).location as { lat: number; lng: number } | null
+      const loc = u.location ?? null
       if (loc?.lat && loc?.lng) {
         const key = `${loc.lat},${loc.lng}`
         const n = stackCount.get(key) ?? 0
@@ -1640,6 +1702,16 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
       label.textContent = u.spotlight ? `🔦 ${u.name}` : u.name
       if (u.spotlight) { label.style.color = SPOTLIGHT_GOLD; el.style.zIndex = '2' }
       el.appendChild(avatar); el.appendChild(label)
+      const status = liveStatus(u)
+      if (status) {
+        // Available now: amber ring + status chip, drawn above other pins
+        avatar.style.boxShadow = `0 0 0 3px ${C.amber}, 0 0 18px ${C.amber}88`
+        const chip = document.createElement('div')
+        chip.style.cssText = `font-size:9px;font-weight:800;color:#000;background:${C.amber};padding:1px 6px;border-radius:6px;margin-top:2px;white-space:nowrap;font-family:'DM Mono',monospace;`
+        chip.textContent = status
+        el.appendChild(chip)
+        el.style.zIndex = '3'
+      }
       el.addEventListener('click', () => onSelectUser(u))
       const marker = new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(mapRef.current!)
       nearbyMarkersRef.current.set(u.id, marker)
@@ -1702,7 +1774,7 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
   // ── Fallback: no WebGL or map kept failing → CSS canvas map ──────────────
   if (mapFailed) {
     const positions = nearby.map((u, idx) => {
-      if ((u as any).isSeed) {
+      if (u.isSeed) {
         const seedSlots = [{ x: 12, y: 12 }, { x: 85, y: 10 }, { x: 8, y: 80 }, { x: 88, y: 82 }, { x: 50, y: 8 }, { x: 90, y: 48 }, { x: 6, y: 50 }, { x: 50, y: 90 }]
         return seedSlots[idx % seedSlots.length]
       }
@@ -1770,16 +1842,19 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
         <button
           onClick={() => setStreetMode(s => !s)}
           title={streetMode ? 'Overview' : 'Street-level view'}
+          aria-label={streetMode ? 'Overview map' : 'Street-level view'}
+          aria-pressed={streetMode}
           style={{ background: streetMode ? C.accent : 'rgba(0,0,0,0.65)', backdropFilter: 'blur(10px)', border: `1px solid ${streetMode ? C.accent : C.border2}`, borderRadius: 10, padding: '6px 10px', fontSize: 16, color: '#fff', lineHeight: 1 }}
         >
-          {streetMode ? '🗺️' : '🏙️'}
+          {streetMode ? '🗺️' : '🏙️'}<span style={{ display: 'block', fontSize: 9, fontWeight: 700, marginTop: 3, letterSpacing: 0.3, opacity: 0.85 }}>{streetMode ? 'Map' : '3D'}</span>
         </button>
         <button
           onClick={() => isPremium ? setShowStreetView(true) : showError('Street View is a premium feature 🔒')}
           title="Google Street View"
+          aria-label="Google Street View"
           style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(10px)', border: `1px solid ${isPremium ? C.blue : C.border2}`, borderRadius: 10, padding: '6px 10px', fontSize: 16, color: isPremium ? '#fff' : C.dim, lineHeight: 1 }}
         >
-          📷
+          📷<span style={{ display: 'block', fontSize: 9, fontWeight: 700, marginTop: 3, letterSpacing: 0.3, opacity: 0.85 }}>Street</span>
         </button>
         <button
           onClick={toggleSpots}
@@ -1788,7 +1863,7 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
           aria-pressed={showSpots}
           style={{ background: showSpots ? 'rgba(245,158,11,0.25)' : 'rgba(0,0,0,0.65)', backdropFilter: 'blur(10px)', border: `1px solid ${showSpots ? '#f59e0b' : C.border2}`, borderRadius: 10, padding: '6px 10px', fontSize: 16, color: '#fff', lineHeight: 1 }}
         >
-          📍
+          📍<span style={{ display: 'block', fontSize: 9, fontWeight: 700, marginTop: 3, letterSpacing: 0.3, opacity: 0.85 }}>Spots</span>
         </button>
         {showSpots && (
           <button
@@ -1797,7 +1872,7 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
             aria-label="Add a spot"
             style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(10px)', border: `1px solid ${C.border2}`, borderRadius: 10, padding: '6px 10px', fontSize: 16, color: '#fff', lineHeight: 1 }}
           >
-            ＋
+            ＋<span style={{ display: 'block', fontSize: 9, fontWeight: 700, marginTop: 3, letterSpacing: 0.3, opacity: 0.85 }}>Add</span>
           </button>
         )}
         {!following && (
@@ -1807,7 +1882,7 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
             aria-label="Center on me"
             style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(10px)', border: `1px solid ${C.border2}`, borderRadius: 10, padding: '6px 10px', fontSize: 16, color: '#fff', lineHeight: 1 }}
           >
-            🎯
+            🎯<span style={{ display: 'block', fontSize: 9, fontWeight: 700, marginTop: 3, letterSpacing: 0.3, opacity: 0.85 }}>Me</span>
           </button>
         )}
       </div>
@@ -1848,7 +1923,7 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
   )
 }
 
-// ─── Whore-izon Theme Tokens ──────────────────────────────────────────────────
+// ─── The Buffet Theme Tokens ──────────────────────────────────────────────────
 const WH = {
   bg: '#0a0305',
   surface: '#110508',
@@ -1878,7 +1953,7 @@ const WH_CSS = `
   @keyframes breathe { 0%,100%{opacity:0.7} 50%{opacity:1} }
 `
 
-// ─── Whore-izon Global Chat ───────────────────────────────────────────────────
+// ─── The Buffet Global Chat ───────────────────────────────────────────────────
 function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string | null; isGhost: boolean; blockedIds: Set<string>; onBlock: (id: string) => void }) {
   const onlineIds = useOnlineIds()
   const [allMessages, setMessages] = useState<GlobalMessage[]>([])
@@ -1911,7 +1986,7 @@ function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string |
       const ghostMsg: GlobalMessage = {
         id: `ghost_${Date.now()}`, sender_id: userId, content: text,
         created_at: new Date().toISOString(), media_url: null, media_type: null,
-        sender: { name: '👻 Ghost', emoji: '👻', color: C.ghost, photo_url: null } as any,
+        sender: { id: userId, name: '👻 Ghost', emoji: '👻', color: C.ghost, photo_url: null },
       }
       setMessages(prev => [...prev, ghostMsg])
       const { error } = await postGlobalMessage(text, true)
@@ -1928,13 +2003,13 @@ function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string |
       .eq('sender_id', userId)
       .gte('created_at', oneMinAgo)
     if ((count ?? 0) >= 20) {
-      showError('Slow down — max 20 messages per minute in Whore-izon')
+      showError('Slow down — max 20 messages per minute in The Buffet')
       setSending(false); setInput(text); return
     }
 
     const { data, error } = await sendGlobalMessage(userId, text)
     if (error) { showError('Failed to send'); setInput(text) }
-    else if (data) setMessages(prev => prev.some(m => m.id === (data as any).id) ? prev : [...prev, data as GlobalMessage])
+    else if (data) { const msg = data as GlobalMessage; setMessages(prev => prev.some(m => m.id === msg.id) ? prev : [...prev, msg]) }
     setSending(false); inputRef.current?.focus()
   }
 
@@ -1958,7 +2033,7 @@ function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string |
         {/* Marquee ticker */}
         <div style={{ overflow: 'hidden', background: WH.neon, height: 22, display: 'flex', alignItems: 'center' }}>
           <div style={{ whiteSpace: 'nowrap', fontSize: 10, fontWeight: 800, color: '#000', letterSpacing: 2, fontFamily: FONT, animation: 'marqueeScroll 18s linear infinite' }}>
-            ★ WHORE-IZON ★ THE OPEN HORIZON ★ SAY WHAT YOU WANT ★ KEEP IT HOT ★ WHORE-IZON ★ NO LIMITS ★ THE OPEN HORIZON ★ SAY WHAT YOU WANT ★
+            ★ THE BUFFET ★ KEEP IT HOT ★ SAY WHAT YOU WANT ★ NO LIMITS ★ THE BUFFET ★ KEEP IT HOT ★ SAY WHAT YOU WANT ★ NO LIMITS ★
           </div>
         </div>
 
@@ -1966,10 +2041,10 @@ function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string |
         <div style={{ padding: '10px 16px 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>
             <div style={{ fontFamily: "'DM Sans', sans-serif", fontWeight: 900, fontSize: 22, letterSpacing: -0.5, color: WH.neon, animation: 'neonFlicker 5s infinite', lineHeight: 1 }}>
-              WHORE-IZON
+              THE BUFFET
             </div>
             <div style={{ fontSize: 10, color: WH.muted, marginTop: 3, letterSpacing: 1, fontFamily: FONT }}>
-              THE OPEN HORIZON · {presenceLabel(liveCount, 'LIVE')} {isGhost && <span style={{ color: C.ghost }}>· 👻 GHOST</span>}
+              KEEP IT HOT · {presenceLabel(liveCount, 'LIVE')} {isGhost && <span style={{ color: C.ghost }}>· 👻 GHOST</span>}
             </div>
           </div>
 
@@ -1990,7 +2065,7 @@ function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string |
         {messages.length === 0 && (
           <div style={{ textAlign: 'center', paddingTop: 60 }}>
             <div style={{ fontSize: 48, marginBottom: 12, filter: `drop-shadow(0 0 12px ${WH.neon})` }}>💋</div>
-            <div style={{ fontSize: 16, fontWeight: 800, color: WH.neon, letterSpacing: 1 }}>THE HORIZON IS OPEN</div>
+            <div style={{ fontSize: 16, fontWeight: 800, color: WH.neon, letterSpacing: 1 }}>THE BUFFET IS OPEN</div>
             <div style={{ fontSize: 12, color: WH.muted, marginTop: 6, fontFamily: FONT }}>No one's said a word yet.</div>
             <div style={{ fontSize: 12, color: WH.dim, marginTop: 3, fontFamily: FONT }}>Be the slut that breaks the silence.</div>
           </div>
@@ -2074,7 +2149,7 @@ function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string |
 
       {safety && userId && (
         <SafetySheet theme={SFT} myId={userId} target={safety} onClose={() => setSafety(null)} onBlock={onBlock}
-          context={`Reported from Whore-izon. Their message: "${safety.said.slice(0, 300)}"`} />
+          context={`Reported from The Buffet. Their message: "${safety.said.slice(0, 300)}"`} />
       )}
 
       {/* Input bar */}
@@ -2130,7 +2205,7 @@ function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string |
           </div>
         ) : (
           <div style={{ padding: '16px', background: WH.surface, textAlign: 'center' }}>
-            <div style={{ fontSize: 13, color: WH.muted }}>Complete onboarding to enter the horizon</div>
+            <div style={{ fontSize: 13, color: WH.muted }}>Complete onboarding to join The Buffet</div>
           </div>
         )}
       </div>
@@ -2155,7 +2230,7 @@ function InAppToastContainer() {
   if (toasts.length === 0) return null
 
   return (
-    <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', width: '100%', maxWidth: 460, padding: '0 12px', zIndex: 999, display: 'flex', flexDirection: 'column', gap: 8, pointerEvents: 'none' }}>
+    <div style={{ position: 'fixed', top: 'calc(60px + env(safe-area-inset-top))', left: '50%', transform: 'translateX(-50%)', width: '100%', maxWidth: 460, padding: '0 12px', zIndex: 999, display: 'flex', flexDirection: 'column', gap: 8, pointerEvents: 'none' }}>
       {toasts.map(t => (
         <div key={t.id} style={{ background: C.surf2, border: `1px solid ${C.border2}`, borderRadius: 14, padding: '12px 16px', display: 'flex', gap: 12, alignItems: 'center', boxShadow: '0 8px 32px rgba(0,0,0,0.5)', animation: 'slideDown 0.25s ease', pointerEvents: 'auto' }}>
           <div style={{ width: 36, height: 36, borderRadius: '50%', background: `${C.accent}22`, border: `1px solid ${C.accent}44`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>
@@ -2172,10 +2247,16 @@ function InAppToastContainer() {
 }
 
 // ─── Push Permission Prompt ────────────────────────────────────────────────────
-function PushPermissionPrompt({ onEnable, onDone }: { onEnable: () => Promise<unknown>; onDone: () => void }) {
+function PushPermissionPrompt({ title, body, iosInstall, onEnable, onInstall, onDone }: {
+  title: string; body: string
+  /** iPhone in a Safari tab: push only works from the Home Screen app, so the button opens the install steps. */
+  iosInstall: boolean
+  onEnable: () => Promise<unknown>; onInstall: () => void; onDone: () => void
+}) {
   const [requesting, setRequesting] = useState(false)
 
   const request = async () => {
+    if (iosInstall) { onInstall(); onDone(); return }
     setRequesting(true)
     await onEnable()
     onDone()
@@ -2187,13 +2268,14 @@ function PushPermissionPrompt({ onEnable, onDone }: { onEnable: () => Promise<un
         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', marginBottom: 14 }}>
           <div style={{ fontSize: 28, lineHeight: 1 }}>🔔</div>
           <div>
-            <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 4 }}>Stay in the loop</div>
-            <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.5 }}>Get notified when someone likes you, taps you or sends a message.</div>
+            <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 4 }}>{title}</div>
+            <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.5 }}>{body}</div>
+            {iosInstall && <div style={{ fontSize: 12, color: C.dim, lineHeight: 1.5, marginTop: 6 }}>On iPhone, alerts only work once Hole Eaters is on your Home Screen. It takes 10 seconds.</div>}
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button onClick={request} disabled={requesting} style={{ flex: 1, padding: '12px', borderRadius: 12, background: C.accent, color: '#fff', fontWeight: 700, fontSize: 14, opacity: requesting ? 0.7 : 1 }}>
-            {requesting ? 'Enabling...' : 'Enable Notifications'}
+            {requesting ? 'Turning on…' : iosInstall ? 'Show me how' : 'Turn on alerts'}
           </button>
           <button onClick={onDone} style={{ padding: '12px 16px', borderRadius: 12, background: C.surf3, color: C.dim, fontWeight: 600, fontSize: 14 }}>
             Not now
@@ -2222,7 +2304,7 @@ function ErrorToastContainer() {
   }, [])
   if (!toasts.length) return null
   return (
-    <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', width: '100%', maxWidth: 460, padding: '0 12px', zIndex: 1000, pointerEvents: 'none', display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <div style={{ position: 'fixed', top: 'calc(60px + env(safe-area-inset-top))', left: '50%', transform: 'translateX(-50%)', width: '100%', maxWidth: 460, padding: '0 12px', zIndex: 1000, pointerEvents: 'none', display: 'flex', flexDirection: 'column', gap: 6 }}>
       {toasts.map(t => (
         <div key={t.id} style={{ background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.35)', borderRadius: 12, padding: '11px 16px', color: '#ef4444', fontSize: 13, fontWeight: 600, animation: 'slideDown 0.2s ease', display: 'flex', gap: 8, alignItems: 'center' }}>
           <span>⚠️</span><span>{t.msg}</span>
@@ -2233,7 +2315,10 @@ function ErrorToastContainer() {
 }
 
 // ─── Auth Screen (Sign Up / Sign In) ──────────────────────────────────────────
-function AuthScreen({ onSuccess }: { onSuccess: () => void }) {
+// `hasSession`: a guest came here to save their account. Leaving must keep that session, because a fresh
+// anonymous sign-in would orphan their profile.
+function AuthScreen({ onSuccess, onClose, hasSession }: { onSuccess: () => void; onClose: () => void; hasSession: boolean }) {
+  useBackClose(onClose)
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -2273,8 +2358,9 @@ function AuthScreen({ onSuccess }: { onSuccess: () => void }) {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: C.bg, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+    <div style={{ minHeight: '100vh', background: C.bg, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 'calc(64px + env(safe-area-inset-top)) 24px 24px', position: 'relative' }}>
       <style>{GCSS}</style>
+      <NavButton kind="back" label="Go back" onClick={onClose} style={{ position: 'absolute', top: 'calc(12px + env(safe-area-inset-top))', left: 12 }} />
       <div style={{ width: '100%', maxWidth: 400 }}>
         <div style={{ textAlign: 'center', marginBottom: 36 }}>
           <img src="/brand/logo.webp" alt="The Hole Eaters" width={220} style={{ display: 'block', margin: '0 auto 8px', height: 'auto', mixBlendMode: 'lighten' }} />
@@ -2313,8 +2399,8 @@ function AuthScreen({ onSuccess }: { onSuccess: () => void }) {
               Forgot password?
             </button>
           )}
-          <button onClick={async () => { setLoading(true); await signInAnon().catch(() => {}); setLoading(false); onSuccess() }} style={{ color: C.dim, fontSize: 12 }}>
-            Continue as guest (session may not persist)
+          <button onClick={async () => { if (hasSession) { onClose(); return } setLoading(true); await signInAnon().catch(() => {}); setLoading(false); onSuccess() }} style={{ color: C.dim, fontSize: 12 }}>
+            {hasSession ? 'Continue as guest' : 'Continue as guest (session may not persist)'}
           </button>
         </div>
       </div>
@@ -2406,13 +2492,17 @@ function UpgradeBanner({ isAnon }: { isAnon: boolean }) {
 }
 
 // ─── Who Viewed Me ─────────────────────────────────────────────────────────────
+type ProfileView = {
+  viewed_at: string
+  viewer: Pick<Profile, 'id' | 'name' | 'emoji' | 'color' | 'photo_url' | 'role' | 'online'> | null
+}
 function ViewedMeScreen({ userId }: { userId: string }) {
-  const [views, setViews] = useState<any[]>([])
+  const [views, setViews] = useState<ProfileView[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     getProfileViews(userId).then(({ data }) => {
-      setViews(data ?? [])
+      setViews((data as unknown as ProfileView[]) ?? [])
       setLoading(false)
     })
   }, [userId])
@@ -2507,7 +2597,7 @@ function OfflineBanner() {
   }, [])
   if (!offline) return null
   return (
-    <div style={{ position: 'fixed', top: 52, left: 0, right: 0, zIndex: 900, background: '#92400e', padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
+    <div style={{ position: 'fixed', top: 'calc(52px + env(safe-area-inset-top))', left: 0, right: 0, zIndex: 900, background: '#92400e', padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
       <span>📡</span>
       <span style={{ fontSize: 12, fontWeight: 700, color: '#fef3c7' }}>No connection — some features unavailable</span>
     </div>
@@ -2518,7 +2608,14 @@ function OfflineBanner() {
 // Mounted inline in Root — notified via callback
 
 // ─── Admin Dashboard ──────────────────────────────────────────────────────────
+type ReportWithProfiles = Report & {
+  reporter: Pick<Profile, 'id' | 'name' | 'emoji' | 'color'> | null
+  reported: Pick<Profile, 'id' | 'name' | 'emoji' | 'color' | 'photo_url' | 'bio' | 'role' | 'age' | 'tags'> | null
+}
+type BanWithProfile = Ban & { profile: Pick<Profile, 'id' | 'name' | 'emoji' | 'color'> | null }
+
 function AdminDashboard({ onClose }: { onClose: () => void }) {
+  useBackClose(onClose)
   const [tab, setTab] = useState<'stats' | 'reports' | 'reviews' | 'spots' | 'videos' | 'users' | 'bans'>('stats')
   const [spotQueue, setSpotQueue] = useState<number | null>(null)
   const [flaggedReviews, setFlaggedReviews] = useState<FlaggedReview[]>([])
@@ -2528,10 +2625,10 @@ function AdminDashboard({ onClose }: { onClose: () => void }) {
     supabase.from('security_check_runs').select('ran_at,passed,failed,results').order('ran_at', { ascending: false }).limit(1).maybeSingle()
       .then(({ data }) => setSecRun(data as typeof secRun))
   }, [])
-  const [stats, setStats] = useState<any>(null)
-  const [reports, setReports] = useState<any[]>([])
-  const [users, setUsers] = useState<any[]>([])
-  const [bans, setBans] = useState<any[]>([])
+  const [stats, setStats] = useState<Record<string, number> | null>(null)
+  const [reports, setReports] = useState<ReportWithProfiles[]>([])
+  const [users, setUsers] = useState<Profile[]>([])
+  const [bans, setBans] = useState<BanWithProfile[]>([])
   const [loading, setLoading] = useState(true)
   const [adminId, setAdminId] = useState('')
 
@@ -2550,10 +2647,10 @@ function AdminDashboard({ onClose }: { onClose: () => void }) {
       getFlaggedReviews(),
     ])
     setFlaggedReviews(fr.data)
-    if (s.data) setStats(s.data)
-    if (r.data) setReports(r.data as any[])
-    if (u.data) setUsers(u.data as any[])
-    if (b.data) setBans(b.data as any[])
+    if (s.data) setStats(s.data as Record<string, number>)
+    if (r.data) setReports(r.data as ReportWithProfiles[])
+    if (u.data) setUsers(u.data as Profile[])
+    if (b.data) setBans(b.data as BanWithProfile[])
     setLoading(false)
   }
 
@@ -2580,8 +2677,8 @@ function AdminDashboard({ onClose }: { onClose: () => void }) {
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 900, background: C.bg, display: 'flex', flexDirection: 'column', animation: 'fadeIn 0.2s ease' }}>
       <style>{GCSS}</style>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', background: C.surface, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
-        <button onClick={onClose} style={{ color: C.muted, fontSize: 20 }}>←</button>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 'calc(8px + env(safe-area-inset-top)) 16px 8px', background: C.surface, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
+        <NavButton kind="back" label="Go back" onClick={onClose} />
         <div style={{ fontWeight: 800, fontSize: 15 }}>⚙️ Admin Dashboard</div>
         <div style={{ marginLeft: 'auto', fontSize: 11, color: C.dim, fontFamily: FONT }}>v{APP_VERSION}</div>
       </div>
@@ -2589,7 +2686,7 @@ function AdminDashboard({ onClose }: { onClose: () => void }) {
       {/* Tabs */}
       <div style={{ display: 'flex', borderBottom: `1px solid ${C.border}`, flexShrink: 0, overflowX: 'auto' }}>
         {TABS.map(t => (
-          <button key={t.id} onClick={() => setTab(t.id as any)} style={{ padding: '11px 16px', fontSize: 13, fontWeight: tab === t.id ? 700 : 400, color: tab === t.id ? C.accent : C.dim, borderBottom: `2px solid ${tab === t.id ? C.accent : 'transparent'}`, whiteSpace: 'nowrap' }}>{t.label}</button>
+          <button key={t.id} onClick={() => setTab(t.id)} style={{ padding: '11px 16px', fontSize: 13, fontWeight: tab === t.id ? 700 : 400, color: tab === t.id ? C.accent : C.dim, borderBottom: `2px solid ${tab === t.id ? C.accent : 'transparent'}`, whiteSpace: 'nowrap' }}>{t.label}</button>
         ))}
       </div>
 
@@ -2633,7 +2730,7 @@ function AdminDashboard({ onClose }: { onClose: () => void }) {
         {!loading && tab === 'reports' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {reports.length === 0 && <div style={{ textAlign: 'center', color: C.dim, padding: 40 }}>No pending reports 🎉</div>}
-            {reports.map((r: any) => (
+            {reports.map((r) => (
               <div key={r.id} style={{ background: C.surf2, border: `1px solid ${C.border}`, borderRadius: 14, padding: 16 }}>
                 <div style={{ display: 'flex', gap: 10, marginBottom: 10 }}>
                   <div style={{ flex: 1 }}>
@@ -2644,7 +2741,7 @@ function AdminDashboard({ onClose }: { onClose: () => void }) {
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button onClick={() => handleAction(r.id, 'actioned', 'warned')} style={{ flex: 1, padding: '8px', borderRadius: 8, background: `${C.amber}22`, border: `1px solid ${C.amber}44`, color: C.amber, fontWeight: 700, fontSize: 12 }}>Warn</button>
-                  <button onClick={() => { handleBan(r.reported?.id, r.reason); handleAction(r.id, 'actioned', 'banned') }} style={{ flex: 1, padding: '8px', borderRadius: 8, background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.4)', color: '#ef4444', fontWeight: 700, fontSize: 12 }}>Ban</button>
+                  <button onClick={() => { if (r.reported) handleBan(r.reported.id, r.reason); handleAction(r.id, 'actioned', 'banned') }} style={{ flex: 1, padding: '8px', borderRadius: 8, background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.4)', color: '#ef4444', fontWeight: 700, fontSize: 12 }}>Ban</button>
                   <button onClick={() => handleAction(r.id, 'dismissed')} style={{ flex: 1, padding: '8px', borderRadius: 8, background: C.surf3, color: C.dim, fontWeight: 700, fontSize: 12 }}>Dismiss</button>
                 </div>
               </div>
@@ -2686,7 +2783,7 @@ function AdminDashboard({ onClose }: { onClose: () => void }) {
 
         {!loading && tab === 'users' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-            {users.map((u: any) => (
+            {users.map((u) => (
               <div key={u.id} style={{ display: 'flex', gap: 10, padding: '10px 0', borderBottom: `1px solid ${C.border}`, alignItems: 'center' }}>
                 <Avatar user={u} size={36} />
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -2703,7 +2800,7 @@ function AdminDashboard({ onClose }: { onClose: () => void }) {
         {!loading && tab === 'bans' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
             {bans.length === 0 && <div style={{ textAlign: 'center', color: C.dim, padding: 40 }}>No active bans</div>}
-            {bans.map((b: any) => (
+            {bans.map((b) => (
               <div key={b.id} style={{ display: 'flex', gap: 10, padding: '10px 0', borderBottom: `1px solid ${C.border}`, alignItems: 'center' }}>
                 <Avatar user={b.profile ?? {}} size={36} />
                 <div style={{ flex: 1 }}>
@@ -2722,6 +2819,7 @@ function AdminDashboard({ onClose }: { onClose: () => void }) {
 
 // ─── Version / Changelog ───────────────────────────────────────────────────────
 function VersionScreen({ onClose }: { onClose: () => void }) {
+  useBackClose(onClose)
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 600, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
       <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }} onClick={onClose} />
@@ -2731,7 +2829,7 @@ function VersionScreen({ onClose }: { onClose: () => void }) {
             <div style={{ fontWeight: 800, fontSize: 18 }}>The Hole Eaters</div>
             <div style={{ fontSize: 12, color: C.dim, fontFamily: FONT }}>v{APP_VERSION}</div>
           </div>
-          <button onClick={onClose} style={{ color: C.dim, fontSize: 18 }}>✕</button>
+          <NavButton kind="close" label="Close" onClick={onClose} />
         </div>
         {CHANGELOG.map(entry => (
           <div key={entry.v} style={{ marginBottom: 24 }}>
@@ -2754,6 +2852,7 @@ function VersionScreen({ onClose }: { onClose: () => void }) {
 
 // ─── Profile Editor ───────────────────────────────────────────────────────────
 function ProfileEditor({ profile, onSave, onClose }: { profile: Partial<Profile>; onSave: (updated: Partial<Profile>) => Promise<void>; onClose: () => void }) {
+  useBackClose(onClose)
   const [form, setForm] = useState({
     name: profile.name ?? '',
     age: String(profile.age ?? ''),
@@ -2808,7 +2907,7 @@ function ProfileEditor({ profile, onSave, onClose }: { profile: Partial<Profile>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '18px 20px 14px', borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
           <div style={{ fontWeight: 800, fontSize: 16 }}>Edit Profile</div>
           <div style={{ display: 'flex', gap: 10 }}>
-            <button aria-label="Close editor" onClick={onClose} style={{ color: C.dim, fontSize: 18, padding: '0 4px' }}>✕</button>
+            <NavButton kind="close" label="Close editor" onClick={onClose} />
           </div>
         </div>
 
@@ -2948,14 +3047,14 @@ export default function App() {
   // Live presence (Citadel) overrides the sticky profiles.online flag; null = Citadel off → keep the flag.
   const onlineIds = useOnlineIds()
   // Invite rewards (Spotlight, Founding Eater) for real profiles on screen; empty until the RPC answers.
-  const perkIds = useMemo(() => nearby.filter(u => !(u as any).isSeed).map(u => u.id), [nearby])
+  const perkIds = useMemo(() => nearby.filter(u => !u.isSeed).map(u => u.id), [nearby])
   const invitePerks = useInvitePerks(perkIds)
   useInviteRewardNotice(user?.id, !!myProfile?.name)
   const visibleNearby = useMemo(
     () => nearby
-      .filter(u => (u as any).isSeed || (!blockedIds.has(u.id) && !passedIds.has(u.id)))
+      .filter(u => u.isSeed || (!blockedIds.has(u.id) && !passedIds.has(u.id)))
       .map(u => {
-        if ((u as any).isSeed) return u
+        if (u.isSeed) return u
         const perk = invitePerks.get(u.id)
         return { ...u, ...(onlineIds ? { online: onlineIds.has(u.id) } : {}), spotlight: perk?.spotlight, founder: perk?.founder }
       }),
@@ -3044,12 +3143,14 @@ export default function App() {
 
   const [activeMatch, setActiveMatch] = useState<{ match: Match; other: Profile } | null>(null)
   const [editingProfile, setEditingProfile] = useState(false)
-  const [showPushPrompt, setShowPushPrompt] = useState(false)
+  const [alertAsk, setAlertAsk] = useState<{ title: string; body: string } | null>(null)
   const [showInstall, setShowInstall] = useState(false)
   const [showAuth, setShowAuth] = useState(false)
+  useBackClose(() => setScreen('map'), screen !== 'map', false) // back from any tab lands on the map
   // Sessions without an account get a reduced view; the database enforces it (videos + global chat RLS).
   const needsAccount = !user || !!user.is_anonymous
   const [showViewed, setShowViewed] = useState(false)
+  useBackClose(() => setShowViewed(false), showViewed)
   const [showAdmin, setShowAdmin] = useState(false)
   const [showVersion, setShowVersion] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
@@ -3123,20 +3224,15 @@ export default function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user])
 
-  // Show push permission prompt once after onboarding/profile load
-  useEffect(() => {
-    if (!user || !myProfile?.name) return
-    if (!pushSupported()) return
-    if (Notification.permission !== 'default') return
-    const shown = localStorage.getItem('he_push_prompted')
-    if (shown) return
-    // Delay 8s so it doesn't interrupt onboarding
-    const t = setTimeout(() => {
-      setShowPushPrompt(true)
-      localStorage.setItem('he_push_prompted', '1')
-    }, 8000)
-    return () => clearTimeout(t)
-  }, [user, myProfile?.name])
+  // Ask for alerts at a moment with a reason (see lib/alertAsk). Guests have no email, so this is the only
+  // way to bring a new member back once they close the tab.
+  const askForAlerts = useCallback((reason: AlertReason, name?: string) => {
+    const state = readPushState()
+    if (!canAskForAlerts(state, reason)) return
+    markAlertAsked(reason)
+    setAlertAsk(alertAskCopy(reason, name))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Subscribe to Supabase realtime matches + messages and fire notifications
   useEffect(() => {
@@ -3211,6 +3307,25 @@ export default function App() {
   liveRef.current = liveEndsAt !== null
   const [nearbyDistances, setNearbyDistances] = useState<Map<string, number>>(new Map())
   const [cruisingStatus, setCruisingStatus] = useState<string | null>(null)
+  // Saved status expiry (ms) and how long the next status lasts
+  const [availUntil, setAvailUntil] = useState<number | null>(null)
+  const [availMins, setAvailMins] = useState<AvailMinutes>(60)
+  // Saves the status so others see it; optimistic, rolls back if the save fails
+  const changeStatus = async (next: string | null, mins: AvailMinutes = availMins) => {
+    const prev = { s: cruisingStatus, u: availUntil }
+    setCruisingStatus(next)
+    if (!next) { setAvailUntil(null); if (!(await clearAvailable())) { setCruisingStatus(prev.s); setAvailUntil(prev.u); showError("Status didn't clear. Try again.") }; return }
+    setAvailUntil(Date.now() + mins * 60_000)
+    const until = await setAvailable(next, mins)
+    if (until) setAvailUntil(until)
+    else { setCruisingStatus(prev.s); setAvailUntil(prev.u); showError("Status didn't save. Try again.") }
+  }
+  // Drop the status locally when it expires (the server clears it too)
+  useEffect(() => {
+    if (!availUntil) return
+    const t = setTimeout(() => { setCruisingStatus(null); setAvailUntil(null) }, Math.max(0, availUntil - Date.now()))
+    return () => clearTimeout(t)
+  }, [availUntil])
 
   // ── Ghost Mode ──
   const [isGhost, setIsGhost] = useState(false)
@@ -3269,6 +3384,18 @@ export default function App() {
   const nightCb: Omit<NightCallbacks, 'onOpenRoom'> = { pushOn: pushState === 'on', onEnablePush: () => void enablePush(), onPatch: nightsApi.patch }
   // "Empty" = nobody nearby is online right now (stale pins don't count), once location and the first fetch are done
   const mapIsEmpty = locStatus === 'ok' && !nearbyLoading && !visibleNearby.some(u => u.online)
+  // Members seen near you in the last week: an empty map still shows people do come here
+  const [weekAgo] = useState(() => Date.now() - 7 * 86_400_000)
+  const recentNearby = useMemo(
+    () => visibleNearby.filter(u => !('isSeed' in u && u.isSeed) && u.last_seen && new Date(u.last_seen).getTime() > weekAgo).length,
+    [visibleNearby, weekAgo],
+  )
+
+  useEffect(() => {
+    if (!user || !myProfile?.name || mapIsEmpty) return
+    const t = setTimeout(() => askForAlerts('idle'), 45_000)
+    return () => clearTimeout(t)
+  }, [user, myProfile?.name, mapIsEmpty, askForAlerts])
 
   useEffect(() => {
     const min = setTimeout(() => setSplashMinDone(true), 1600)
@@ -3295,7 +3422,7 @@ export default function App() {
     // Show cached profile immediately (no flash)
     const cached = localStorage.getItem('he_local_profile')
     if (cached) {
-      try { setMyProfile(JSON.parse(cached)) } catch {}
+      try { setMyProfile(JSON.parse(cached)) } catch { /* corrupt cache entry — ignore, Supabase fetch below is the source of truth */ }
     }
   }, [])
 
@@ -3308,6 +3435,9 @@ export default function App() {
         // Fresh data from DB — update both state and cache
         setMyProfile(data)
         setIsGhost(!!data.ghost)
+        const live = liveStatus(data)
+        setCruisingStatus(live)
+        setAvailUntil(live && data.available_until ? new Date(data.available_until).getTime() : null)
         // Real age + settings are owner-only; merge them in and keep the time zone current (for quiet hours)
         getMyPrivate().then(priv => {
           if (!priv) return
@@ -3325,7 +3455,11 @@ export default function App() {
         // Covers both a lost session (new anon ID) and an earlier save that never reached the DB
         if (cached && cachedUserId) {
           try {
-            const { location: _loc, created_at: _c, updated_at: _u, ...profile } = JSON.parse(cached)
+            // location/created_at/updated_at are stripped: they're stale from the old session and
+            // would otherwise overwrite fresh server-assigned values on restore
+            const { location: _location, created_at: _createdAt, updated_at: _updatedAt, ...profile } = JSON.parse(cached)
+            // A stale status would come back to life on restore; it's set fresh from the picker instead
+            delete profile.cruising_status; delete profile.available_until
             const restored = { ...profile, id: user.id, is_anon: false }
             await upsertProfile(restored).then(({ data: saved, error: saveErr }) => {
               if (saveErr || !saved) { console.error('[profile] restore failed', saveErr); showError("Profile didn't sync. Retrying next launch."); return }
@@ -3333,7 +3467,7 @@ export default function App() {
               localStorage.setItem('he_local_profile', JSON.stringify(saved))
               localStorage.setItem('he_profile_user_id', user.id)
             })
-          } catch {}
+          } catch { /* corrupt cached profile JSON — nothing to restore, user re-onboards */ }
         }
       }
     }).catch(err => console.error('[profile] load failed', err))
@@ -3351,13 +3485,6 @@ export default function App() {
       const dLon = (lon2 - lon1) * Math.PI / 180
       const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a))
-    }
-
-    // @ts-ignore
-    function fmtDistance(m: number): string {
-      if (m < 50) return 'right here'
-      if (m < 1000) return `${Math.round(m / 10) * 10}m`
-      return `${(m / 1609.34).toFixed(1)}mi`
     }
 
     let lastFix: { lat: number; lng: number } | null = null
@@ -3556,7 +3683,7 @@ export default function App() {
   )
   if (!(authReady && profileReady && splashMinDone)) return <Splash />
   if (activeMatch) return <ChatScreen match={activeMatch.match} myId={user!.id} other={activeMatch.other} onBack={() => setActiveMatch(null)} onBlock={handleBlock} myPrivacy={myProfile?.privacy ?? {}} />
-  if (showAuth) return <AuthScreen onSuccess={() => setShowAuth(false)} />
+  if (showAuth) return <AuthScreen onSuccess={() => setShowAuth(false)} onClose={() => setShowAuth(false)} hasSession={!!user} />
   if (!myProfile?.name) return <Onboarding onComplete={handleOnboardingComplete} onSignIn={() => setShowAuth(true)} />
 
   const TAB_H = 60
@@ -3568,22 +3695,22 @@ export default function App() {
       <OfflineBanner />
 
       {/* Header */}
-      <header role="banner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', background: C.surface, borderBottom: `1px solid ${C.border}`, flexShrink: 0, zIndex: 200 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <img src="/brand/emblem.webp" alt="" width={28} height={28} style={{ mixBlendMode: 'lighten' }} />
-          <div style={{ fontWeight: 800, fontSize: 14, letterSpacing: 1 }}>THE HOLE EATERS</div>
+      <header role="banner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: 'calc(10px + env(safe-area-inset-top)) 16px 10px', background: C.surface, borderBottom: `1px solid ${C.border}`, flexShrink: 0, zIndex: 200 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+          <img src="/brand/emblem.webp" alt="" width={28} height={28} style={{ mixBlendMode: 'lighten', flexShrink: 0 }} />
+          <div className="he-hide-xnarrow" style={{ fontWeight: 800, fontSize: 14, letterSpacing: 1, whiteSpace: 'nowrap' }}>HOLE EATERS</div>
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
           {/* Ghost Mode Toggle */}
           <button aria-label={isGhost ? "Disable Ghost Mode" : "Enable Ghost Mode"} aria-pressed={isGhost} onClick={() => IS_PREMIUM ? setIsGhost(g => !g) : showError('Ghost Mode is a premium feature 🔒')} style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 10px', borderRadius: 20, background: isGhost ? 'rgba(100,255,218,0.1)' : C.surf2, border: `1px solid ${isGhost ? C.ghost + '55' : IS_PREMIUM ? C.border2 : C.dim + '33'}`, fontSize: 11, fontWeight: 700, color: isGhost ? C.ghost : IS_PREMIUM ? C.dim : C.dim + '88', transition: 'all 0.2s' }}>
             <span>👻</span>
-            <span>{isGhost ? 'Ghost' : IS_PREMIUM ? 'Go Ghost' : 'Ghost 🔒'}</span>
+            <span className="he-hide-narrow" style={{ whiteSpace: 'nowrap' }}>{isGhost ? 'Ghost' : IS_PREMIUM ? 'Go Ghost' : 'Ghost 🔒'}</span>
           </button>
 
           {cruisingStatus ? (
-            <button onClick={() => setCruisingStatus(null)} style={{ fontSize: 11, color: C.amber, background: `${C.amber}22`, padding: '4px 10px', borderRadius: 20, fontWeight: 700 }}>{cruisingStatus} ✕</button>
+            <button aria-label={`Clear status ${cruisingStatus}`} title={availUntil ? timeLeft(availUntil) : undefined} onClick={() => changeStatus(null)} style={{ fontSize: 11, color: C.amber, background: `${C.amber}22`, padding: '4px 10px', borderRadius: 20, fontWeight: 700, whiteSpace: 'nowrap', maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis' }}>{cruisingStatus} ✕</button>
           ) : (
-            <select onChange={e => e.target.value && setCruisingStatus(e.target.value)} value="" style={{ background: C.surf2, border: `1px solid ${C.border2}`, color: C.dim, padding: '5px 8px', borderRadius: 8, fontSize: 12, outline: 'none' }}>
+            <select aria-label="Set status" onChange={e => e.target.value && changeStatus(e.target.value)} value="" style={{ background: C.surf2, border: `1px solid ${C.border2}`, color: C.dim, padding: '5px 8px', borderRadius: 8, fontSize: 12, outline: 'none' }}>
               <option value="">Status</option>
               {CRUISING.map(s => <option key={s} value={s}>{s}</option>)}
             </select>
@@ -3606,7 +3733,7 @@ export default function App() {
             <MapScreen myProfile={{ ...myProfile, cruising_status: cruisingStatus }} nearby={visibleNearby} myPos={myPos} onMovePin={handleMovePin} onSelectUser={setSelectedUser} isGhost={isGhost} onOpenPulseRoom={handleOpenPulseRoom} pulseRooms={pulseRooms} onCreatePulseRoom={handleCreatePulseRoom} gpsCoords={gpsCoords} isPremium={IS_PREMIUM}
               nights={nightsApi.nights} onOpenNight={handleOpenNight}
               emptyOverlay={mapIsEmpty && (
-                <EmptyMapCard coords={gpsCoords} nights={nightsApi.nights} pushState={pushState} onEnablePush={enablePush}
+                <EmptyMapCard coords={gpsCoords} nights={nightsApi.nights} pushState={pushState} recentCount={recentNearby} onEnablePush={enablePush}
                   onInstall={() => setShowInstall(true)} onOpenNight={handleOpenNight} />
               )}
               spotExtra={(spot, close) => (
@@ -3620,7 +3747,10 @@ export default function App() {
         {screen === 'list' && !nearbyLoading && (() => {
           // Collect all unique tags from visible users
           const allTags = [...new Set(visibleNearby.flatMap(u => u.tags ?? []))].sort()
-          const tagged = activeTagFilter
+          const availCount = visibleNearby.filter(u => liveStatus(u)).length
+          const tagged = activeTagFilter === AVAIL_FILTER
+            ? visibleNearby.filter(u => liveStatus(u))
+            : activeTagFilter
             ? visibleNearby.filter(u => u.tags?.includes(activeTagFilter))
             : visibleNearby
           // Spotlight (invite reward) rows go first; sort is stable, so everyone else keeps distance order
@@ -3628,12 +3758,17 @@ export default function App() {
           return (
             <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
               {/* Tag filter bar */}
-              {allTags.length > 0 && (
+              {(allTags.length > 0 || availCount > 0) && (
                 <div style={{ display: 'flex', gap: 6, padding: '10px 14px', overflowX: 'auto', borderBottom: `1px solid ${C.border}`, flexShrink: 0, scrollbarWidth: 'none' }}>
                   <button
                     onClick={() => setActiveTagFilter(null)}
                     style={{ padding: '5px 12px', borderRadius: 20, background: !activeTagFilter ? C.accent : C.surf2, color: !activeTagFilter ? '#fff' : C.dim, fontSize: 12, fontWeight: !activeTagFilter ? 700 : 400, whiteSpace: 'nowrap', border: `1px solid ${!activeTagFilter ? C.accent : C.border2}`, flexShrink: 0 }}
                   >All</button>
+                  {availCount > 0 && (
+                    <button aria-pressed={activeTagFilter === AVAIL_FILTER} onClick={() => setActiveTagFilter(activeTagFilter === AVAIL_FILTER ? null : AVAIL_FILTER)}
+                      style={{ padding: '5px 12px', borderRadius: 20, background: activeTagFilter === AVAIL_FILTER ? C.amber : `${C.amber}18`, color: activeTagFilter === AVAIL_FILTER ? '#000' : C.amber, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', border: `1px solid ${C.amber}`, flexShrink: 0 }}
+                    >● Available · {availCount}</button>
+                  )}
                   {allTags.map(tag => (
                     <button
                       key={tag}
@@ -3654,8 +3789,12 @@ export default function App() {
                 {filtered.length === 0 && (
                   <div style={{ textAlign: 'center', padding: 40, color: C.dim }}>
                     <div style={{ fontSize: 28, marginBottom: 8 }}>🏷️</div>
-                    <div style={{ fontSize: 14 }}>No one nearby with tag "{activeTagFilter}"</div>
-                    <button onClick={() => setActiveTagFilter(null)} style={{ marginTop: 12, color: C.accent, fontSize: 13 }}>Clear filter</button>
+                    <div style={{ fontSize: 14 }}>
+                      {activeTagFilter ? `No one nearby with tag "${activeTagFilter === AVAIL_FILTER ? 'Available' : activeTagFilter}"` : 'No one nearby'}
+                    </div>
+                    {activeTagFilter && (
+                      <button onClick={() => setActiveTagFilter(null)} style={{ marginTop: 12, color: C.accent, fontSize: 13 }}>Clear filter</button>
+                    )}
                   </div>
                 )}
                 {filtered.map(u => {
@@ -3677,7 +3816,7 @@ export default function App() {
                           <span style={{ marginLeft: 'auto', fontSize: 11, color: u.color, background: `${u.color}22`, padding: '2px 8px', borderRadius: 10 }}>{u.role}</span>
                         </div>
                         <div style={{ fontSize: 13, color: C.dim, marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.bio || 'No bio'}</div>
-                        {u.cruising_status && <div style={{ fontSize: 11, color: C.amber, marginTop: 4 }}>● {u.cruising_status}</div>}
+                        {liveStatus(u) && <div style={{ fontSize: 11, color: C.amber, marginTop: 4 }}>● {liveStatus(u)}</div>}
                         {u.tags && u.tags.length > 0 && (
                           <div style={{ display: 'flex', gap: 4, marginTop: 5, flexWrap: 'wrap' }}>
                             {u.tags.slice(0, 4).map(tag => (
@@ -3698,14 +3837,14 @@ export default function App() {
           )
         })()}
         {screen === 'matches' && user && (
-          <MatchesScreen userId={user.id} blockedIds={blockedIds} onOpenProfile={(p) => setSelectedUser(p)} onOpenChat={(match, other) => setActiveMatch({ match, other })} onClearUnread={(id) => setUnreadCounts(prev => { const n = {...prev}; delete n[id]; return n })} />
+          <MatchesScreen userId={user.id} blockedIds={blockedIds} unread={unreadCounts} onOpenProfile={(p) => setSelectedUser(p)} onOpenChat={(match, other) => setActiveMatch({ match, other })} onClearUnread={(id) => setUnreadCounts(prev => { const n = {...prev}; delete n[id]; return n })} />
         )}
         {screen === 'videos' && (needsAccount
           ? <AccountGate theme={VT} title="Videos are members-only." body="Add an email to watch and post videos. Still free, still discreet." onCreate={() => setShowAuth(true)} />
           : <VideoFeed theme={VT} canPost={!!user} />
         )}
         {screen === 'global' && (needsAccount
-          ? <AccountGate theme={VT} title="Whore-izon is members-only." body="Add an email to read and post in the open chat. Still free, still discreet." onCreate={() => setShowAuth(true)} />
+          ? <AccountGate theme={VT} title="The Buffet is members-only." body="Add an email to read and post in the open chat. Still free, still discreet." onCreate={() => setShowAuth(true)} />
           : <GlobalChat userId={user?.id ?? null} isGhost={isGhost} blockedIds={blockedIds} onBlock={handleBlock} />
         )}
         {screen === 'profile' && (
@@ -3716,7 +3855,9 @@ export default function App() {
               <div style={{ padding: '0 20px 20px' }}>
                 <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: -60 }}>
                   <div style={{ position: 'relative', marginLeft: 16, zIndex: 2 }}>
-                    <Avatar user={{ ...myProfile, online: true }} size={112} ghost={isGhost} />
+                    {isGhost
+                      ? <Avatar user={{ ...myProfile, online: true }} size={112} ghost />
+                      : <EnlargeablePhoto person={myProfile}><Avatar user={{ ...myProfile, online: true }} size={112} /></EnlargeablePhoto>}
                     <button aria-label="Change profile photo" onClick={() => setEditingProfile(true)} style={{ position: 'absolute', bottom: 2, right: -2, width: 30, height: 30, borderRadius: '50%', background: C.accent, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, boxShadow: '0 2px 8px rgba(0,0,0,0.5)', zIndex: 3 }}>✏️</button>
                   </div>
                   <button onClick={() => setEditingProfile(true)} style={{ padding: '8px 18px', borderRadius: 20, background: 'transparent', border: `1px solid ${C.border2}`, color: C.text, fontSize: 13, fontWeight: 700 }}>Edit profile</button>
@@ -3792,10 +3933,20 @@ export default function App() {
 
               {/* Cruising Status */}
               <div>
-                <div style={{ fontSize: 11, color: C.dim, marginBottom: 8, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1 }}>Cruising Status</div>
+                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 8 }}>
+                  <div style={{ fontSize: 11, color: C.dim, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1 }}>Cruising Status</div>
+                  {cruisingStatus && availUntil && <div style={{ fontSize: 11, color: C.amber, fontFamily: FONT }}>{timeLeft(availUntil)}</div>}
+                </div>
+                <div style={{ fontSize: 12, color: C.dim, marginBottom: 8 }}>People nearby see this on your pin until it runs out.</div>
+                <div role="group" aria-label="Status lasts" style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                  {AVAIL_DURATIONS.map(m => (
+                    <button key={m} aria-pressed={availMins === m} onClick={() => { setAvailMins(m); if (cruisingStatus) changeStatus(cruisingStatus, m) }}
+                      style={{ flex: 1, padding: '7px 0', borderRadius: 10, background: availMins === m ? `${C.amber}18` : C.surf2, border: `1px solid ${availMins === m ? C.amber : C.border}`, color: availMins === m ? C.amber : C.dim, fontSize: 12, fontWeight: 700, fontFamily: FONT }}>{durationLabel(m)}</button>
+                  ))}
+                </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {CRUISING.map(s => (
-                    <button key={s} onClick={() => setCruisingStatus(cruisingStatus === s ? null : s)} style={{ padding: '11px 16px', borderRadius: 12, background: cruisingStatus === s ? `${C.amber}18` : C.surf2, border: `1px solid ${cruisingStatus === s ? C.amber : C.border}`, color: cruisingStatus === s ? C.amber : C.text, fontWeight: cruisingStatus === s ? 700 : 400, textAlign: 'left', fontSize: 14, display: 'flex', alignItems: 'center', gap: 8, transition: 'all 0.15s' }}>
+                    <button key={s} aria-pressed={cruisingStatus === s} onClick={() => changeStatus(cruisingStatus === s ? null : s)} style={{ padding: '11px 16px', borderRadius: 12, background: cruisingStatus === s ? `${C.amber}18` : C.surf2, border: `1px solid ${cruisingStatus === s ? C.amber : C.border}`, color: cruisingStatus === s ? C.amber : C.text, fontWeight: cruisingStatus === s ? 700 : 400, textAlign: 'left', fontSize: 14, display: 'flex', alignItems: 'center', gap: 8, transition: 'all 0.15s' }}>
                       {cruisingStatus === s && <span style={{ fontSize: 10, width: 6, height: 6, borderRadius: '50%', background: C.amber, display: 'inline-block' }} />}
                       {s}
                     </button>
@@ -3811,7 +3962,7 @@ export default function App() {
                 <span style={{ fontSize: 16 }}>{gpsCoords ? '📍' : '📍'}</span>
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 600 }}>{gpsCoords ? 'Location active' : 'No GPS signal'}</div>
-                  <div style={{ fontSize: 11, color: C.dim, marginTop: 1 }}>{gpsCoords ? `${gpsCoords.lat.toFixed(4)}, ${gpsCoords.lng.toFixed(4)}` : 'Allow location for real proximity'}</div>
+                  <div style={{ fontSize: 11, color: C.dim, marginTop: 1 }}>{gpsCoords ? 'Others see your rough area, never your exact spot' : 'Allow location for real proximity'}</div>
                 </div>
                 <div style={{ marginLeft: 'auto', width: 8, height: 8, borderRadius: '50%', background: gpsCoords ? C.green : C.dim, animation: gpsCoords ? 'pulse 2s infinite' : 'none' }} />
               </div>
@@ -3855,14 +4006,14 @@ export default function App() {
           { id: 'map', label: 'Map', icon: '📍' },
           { id: 'list', label: 'Nearby', icon: '👥' },
           { id: 'videos', label: 'Videos', icon: '🎬' },
-          { id: 'global', label: 'Whore-izon', icon: '🔥' },
+          { id: 'global', label: 'The Buffet', icon: '🔥' },
           { id: 'matches', label: 'Inbox', icon: '💬', badge: totalUnread > 0 ? totalUnread : 0 },
           { id: 'profile', label: 'Me', icon: '👤' },
-        ] as { id: Screen; label: string; icon: string }[]).map(tab => (
+        ] as { id: Screen; label: string; icon: string; badge?: number }[]).map(tab => (
           <button key={tab.id} aria-label={tab.label} aria-current={screen === tab.id ? "page" : undefined} onClick={() => setScreen(tab.id)} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, color: screen === tab.id ? (isGhost && tab.id === 'global' ? C.ghost : C.accent) : C.dim, background: 'none', transition: 'color 0.15s', position: 'relative' }}>
             <div style={{ position: 'relative', display: 'inline-block' }}>
               <span aria-hidden="true" style={{ fontSize: screen === tab.id ? 21 : 20 }}>{tab.icon}</span>
-              {(tab as any).badge > 0 && <div style={{ position: 'absolute', top: -4, right: -8, background: C.accent, color: '#fff', borderRadius: 10, fontSize: 9, fontWeight: 800, minWidth: 16, height: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px' }}>{(tab as any).badge > 99 ? '99+' : (tab as any).badge}</div>}
+              {!!tab.badge && tab.badge > 0 && <div style={{ position: 'absolute', top: -4, right: -8, background: C.accent, color: '#fff', borderRadius: 10, fontSize: 9, fontWeight: 800, minWidth: 16, height: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px' }}>{tab.badge > 99 ? '99+' : tab.badge}</div>}
             </div>
             <span style={{ fontSize: 9, fontWeight: screen === tab.id ? 700 : 400 }}>{tab.label}</span>
           </button>
@@ -3872,7 +4023,7 @@ export default function App() {
       {/* Profile drawer */}
       {selectedUser && (() => {
         // Log view when drawer opens (non-seed profiles only)
-        if (user && !(selectedUser as any).isSeed) {
+        if (user && !selectedUser.isSeed) {
           logProfileView(user.id, selectedUser.id).catch(() => {})
         }
         return (
@@ -3881,13 +4032,14 @@ export default function App() {
           myId={user?.id ?? ''}
           onClose={() => setSelectedUser(null)}
           onLike={() => {
-            if (!user || (selectedUser as any).isSeed) return
+            if (!user || selectedUser.isSeed) return
             likeUser(user.id, selectedUser.id).then(({ error }) => {
               // 23505 = already liked; treat as success
               if (error && error.code !== '23505') { console.error('[like] failed', error); showError("Like didn't send. Try again."); return }
               const liked = selectedUser
               isMutualMatch(user.id, liked.id).then(mutual => {
                 showError(mutual ? `🔥 It's a match with ${liked.name}! Say hi.` : `🔥 You liked ${liked.name}`)  // error toast doubles as info toast app-wide
+                askForAlerts(mutual ? 'chat' : 'like', liked.name)
               })
             })
             if (isGhost) setIsGhost(false)
@@ -3899,6 +4051,7 @@ export default function App() {
                 if (error || !data) { console.error('[chat] start failed', error); showError("Couldn't open chat. Try again."); return }
                 setSelectedUser(null)
                 setActiveMatch({ match: data as Match, other })
+                askForAlerts('chat', other.name)
               })
             }
           }}
@@ -3914,6 +4067,7 @@ export default function App() {
                 return
               }
               showError(`🍑 Tap sent to ${other.name}`)  // error toast doubles as info toast app-wide
+              askForAlerts('tap', other.name)
             })
           }}
           onBlock={handleBlock}
@@ -3984,7 +4138,7 @@ export default function App() {
       <InAppToastContainer />
 
       {/* Upgrade banner for anon users */}
-      {user && (user as any).is_anonymous && <UpgradeBanner isAnon={true} />}
+      {user && (user as User & { is_anonymous?: boolean }).is_anonymous && screen !== 'profile' && <UpgradeBanner isAnon={true} />}
 
       {/* Who viewed me drawer */}
       {showViewed && user && (
@@ -3993,7 +4147,7 @@ export default function App() {
           <div style={{ position: 'relative', background: C.surf2, borderRadius: '22px 22px 0 0', maxHeight: '85vh', overflow: 'auto', animation: 'slideUp 0.25s ease' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: `1px solid ${C.border}` }}>
               <div style={{ fontWeight: 800, fontSize: 16 }}>👁️ Who Viewed You</div>
-              <button aria-label="Close" onClick={() => setShowViewed(false)} style={{ color: C.dim, fontSize: 18 }}>✕</button>
+              <NavButton kind="close" label="Close" onClick={() => setShowViewed(false)} />
             </div>
             <ViewedMeScreen userId={user.id} />
           </div>
@@ -4001,7 +4155,8 @@ export default function App() {
       )}
 
       {/* Push permission prompt */}
-      {showPushPrompt && <PushPermissionPrompt onEnable={enablePush} onDone={() => setShowPushPrompt(false)} />}
+      {alertAsk && <PushPermissionPrompt title={alertAsk.title} body={alertAsk.body} iosInstall={readPushState() === 'ios-install'}
+        onEnable={enablePush} onInstall={() => setShowInstall(true)} onDone={() => setAlertAsk(null)} />}
 
       {/* PWA Install */}
       <InstallPrompt theme={{ accent: C.accent, surface: C.surface, surf3: C.surf3, border: C.border2, text: C.text, muted: C.muted, dim: C.dim }} open={showInstall} onClose={() => setShowInstall(false)} />

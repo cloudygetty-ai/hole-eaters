@@ -1,9 +1,10 @@
+import { useBackClose } from '../lib/backStack'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { submitReport, getProfileCards, type Profile, type ReportReason } from '../lib/supabase'
 import { MediaImg } from './Media'
 
-// Report, Block and Unblock, shared by profiles, 1:1 chats, Whore-izon and Pulse Rooms.
+// Report, Block and Unblock, shared by profiles, 1:1 chats, The Buffet and Pulse Rooms.
 // Blocks are enforced on the server (see supabase/migrations/20261030100000_security_audit_phase1.sql);
 // these components only collect the person's choice and hand it to the caller.
 
@@ -94,6 +95,7 @@ export function SafetySheet({ theme: t, myId, target, context, hint, onBlock, on
   theme: SafetyTheme; myId: string; target: SafetyTarget; context?: string; hint?: string
   onBlock: (id: string) => void; onClose: () => void
 }) {
+  useBackClose(onClose)
   const [step, setStep] = useState<'menu' | 'report' | 'block'>('menu')
   const block = () => { onBlock(target.id); onClose() }
 
@@ -136,6 +138,7 @@ type Card = Pick<Profile, 'id' | 'name' | 'emoji' | 'color' | 'photo_url'>
 export function BlockedPeople({ theme: t, ids, onUnblock, onBlock, onClose }: {
   theme: SafetyTheme; ids: string[]; onUnblock: (id: string) => Promise<boolean>; onBlock: (id: string) => void; onClose: () => void
 }) {
+  useBackClose(onClose)
   // The list is read once when the sheet opens, so rows stay put (as "Unblocked") after a tap
   const [cards, setCards] = useState<Card[] | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
