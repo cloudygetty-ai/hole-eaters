@@ -14,7 +14,7 @@ function seed() {
 }
 
 test('profile photo opens full screen, zooms, and back closes one layer at a time', async ({ browser }) => {
-  const { page, problems } = await openAs(browser, seed(), ME)
+  const { page, problems } = await openAs(browser, seed(), ME, { stubMap: true })
   await openProfile(page, 'HimTest')
   await page.getByRole('button', { name: "View HimTest's photo" }).click()
   const viewer = page.getByRole('dialog', { name: "HimTest's photo" })
@@ -38,7 +38,7 @@ test('profile photo opens full screen, zooms, and back closes one layer at a tim
 })
 
 test('my own photo opens too, and the close button closes it', async ({ browser }) => {
-  const { page } = await openAs(browser, seed(), ME)
+  const { page } = await openAs(browser, seed(), ME, { stubMap: true })
   await page.getByRole('button', { name: 'Me', exact: true }).click()
   await page.getByRole('button', { name: "View MeTest's photo" }).click()
   await page.getByRole('button', { name: 'Close photo' }).click()
@@ -47,7 +47,7 @@ test('my own photo opens too, and the close button closes it', async ({ browser 
 })
 
 test('back leaves a chat, and closing with buttons leaves no dead back presses', async ({ browser }) => {
-  const { page } = await openAs(browser, seed(), ME)
+  const { page } = await openAs(browser, seed(), ME, { stubMap: true })
   await openProfile(page, 'HimTest')
   await page.getByRole('button', { name: 'Message', exact: true }).click()
   await expect(page.getByPlaceholder('Message…')).toBeVisible()
@@ -64,7 +64,7 @@ test('back leaves a chat, and closing with buttons leaves no dead back presses',
 test('close button is thumb-sized and stays put when the profile scrolls', async ({ browser }) => {
   const b = seed()
   b.t('profiles').find(p => p.id === HIM.id)!.bio = 'long bio '.repeat(300)
-  const { page } = await openAs(browser, b, ME)
+  const { page } = await openAs(browser, b, ME, { stubMap: true })
   await openProfile(page, 'HimTest').catch(() => {}) // Message sits below the long bio
   const close = page.getByRole('button', { name: 'Close profile' })
   const box = (await close.boundingBox())!
@@ -76,7 +76,7 @@ test('close button is thumb-sized and stays put when the profile scrolls', async
 })
 
 test('sign-in screen can be left without replacing the guest session', async ({ browser }) => {
-  const { page } = await openAs(browser, seed(), ME)
+  const { page } = await openAs(browser, seed(), ME, { stubMap: true })
   const signups: string[] = []
   page.on('request', r => { if (r.url().includes('/auth/v1/signup')) signups.push(r.url()) })
   const open = async () => {
@@ -95,7 +95,7 @@ test('sign-in screen can be left without replacing the guest session', async ({ 
 })
 
 test('back still works after reloading with a profile open', async ({ browser }) => {
-  const { page } = await openAs(browser, seed(), ME)
+  const { page } = await openAs(browser, seed(), ME, { stubMap: true })
   await openProfile(page, 'HimTest')
   await page.reload()
   await expect(page.getByRole('button', { name: 'Map', exact: true })).toHaveAttribute('aria-current', 'page')
