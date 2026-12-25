@@ -3,6 +3,9 @@ import * as maplibregl from "maplibre-gl";
 import { SpotSheet, AddSpotSheet, SpotsReviewQueue, type SpotsTheme } from './components/Spots'
 import { spotMarkerEl } from './lib/spotMarker'
 import { MediaImg, MediaVideo } from './components/Media'
+import { NavButton, StickyClose } from './components/NavButton'
+import { EnlargeablePhoto } from './components/PhotoViewer'
+import { useBackClose } from './lib/backStack'
 import { LocationBlockedBanner, GoLiveButton, type LiveTheme } from './components/LiveAndLocation'
 import { holdWakeLock, watchLocationPermission, LIVE_MAX_MS, LIVE_SYNC_MS, NORMAL_SYNC_MS, type LocStatus, deferLocation, clearLocationDeferred, locationDeferred, requestLocationOnce } from './lib/goLive'
 import { C as V, F as VF, T as VTYPE } from './styles/tokens'
@@ -257,6 +260,7 @@ function MyPin({ profile, pos, onMove, isGhost }: { profile: Partial<Profile>; p
 
 // ─── Profile Drawer ───────────────────────────────────────────────────────────
 function ProfileDrawer({ user, myId, onClose, onLike, onMessage, onTap, onBlock, onPass }: { user: SeedWithAI | (Profile & { isSeed?: false }); myId: string; onClose: () => void; onLike: () => void; onMessage: () => void; onTap: (stickerUrl: string) => void; onBlock: (id: string) => void; onPass: (id: string) => void }) {
+  useBackClose(onClose)
   const [showTap, setShowTap] = useState(false)
   const [showTrio, setShowTrio] = useState(false)
   const [tab, setTab] = useState<'profile' | 'reviews' | 'report'>('profile')
@@ -277,12 +281,12 @@ function ProfileDrawer({ user, myId, onClose, onLike, onMessage, onTap, onBlock,
     <div style={{ position: 'fixed', inset: 0, zIndex: 500, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
       <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }} onClick={onClose} />
       <div style={{ position: 'relative', background: C.surf2, borderRadius: '20px 20px 0 0', padding: '0 0 32px', animation: 'slideUp 0.25s ease', maxHeight: '85vh', overflow: 'auto' }}>
+        <StickyClose label="Close profile" onClick={onClose} />
         <CoverBanner url={user.details?.cover_url} videoUrl={user.video_url} height={150} accent={user.color} rounded>
-          <button aria-label="Close profile" onClick={onClose} style={{ position: 'absolute', top: 14, right: 14, width: 30, height: 30, borderRadius: '50%', background: 'rgba(0,0,0,0.45)', color: C.text, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2 }}>✕</button>
           {liveStatus(user) && <div style={{ position: 'absolute', bottom: 12, right: 14, background: C.amber, color: '#000', padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, zIndex: 2 }}>{liveStatus(user)}</div>}
         </CoverBanner>
         <div style={{ padding: '0 0 0 30px', marginTop: -44, marginBottom: 8, position: 'relative', zIndex: 2 }}>
-          <Avatar user={user} size={84} />
+          <div style={{ width: 84 }}><EnlargeablePhoto person={user}><Avatar user={user} size={84} /></EnlargeablePhoto></div>
         </div>
         <div style={{ display: 'flex', borderBottom: `1px solid ${C.border}`, padding: '0 20px' }}>
           {(['profile', 'reviews', 'report'] as const).map(t => (
@@ -370,6 +374,7 @@ function ProfileDrawer({ user, myId, onClose, onLike, onMessage, onTap, onBlock,
 
 // ─── Chat Screen ──────────────────────────────────────────────────────────────
 function ChatScreen({ match, myId, other, onBack, onBlock, myPrivacy = {} }: { match: Match; myId: string; other: Profile; onBack: () => void; onBlock: (id: string) => void; myPrivacy?: Privacy }) {
+  useBackClose(onBack)
   const [safetyOpen, setSafetyOpen] = useState(false)
   // Video calls only when neither of you turned them off; received photos blurred until tapped if you asked
   const [videoAllowed, setVideoAllowed] = useState(!myPrivacy.video_off)
@@ -409,6 +414,7 @@ function ChatScreen({ match, myId, other, onBack, onBlock, myPrivacy = {} }: { m
   const [showStickers, setShowStickers] = useState(false)
   // 1-on-1 video call
   const [videoCall, setVideoCall] = useState(false)
+  useBackClose(() => setVideoCall(false), videoCall)
   const myProfilePartial: Partial<Profile> = { id: myId }
   const { streams, micOn, camOn, toggleMic, toggleCam, error: videoError } = useWebRTC(`dm_${match.id}`, myProfilePartial, videoCall)
   // Voice note state
@@ -546,7 +552,7 @@ function ChatScreen({ match, myId, other, onBack, onBlock, myPrivacy = {} }: { m
             ) : (
               <VideoGrid streams={streams} />
             )}
-            <div style={{ position: 'absolute', top: 16, left: 0, right: 0, textAlign: 'center' }}>
+            <div style={{ position: 'absolute', top: 'calc(16px + env(safe-area-inset-top))', left: 0, right: 0, textAlign: 'center' }}>
               <div style={{ display: 'inline-block', background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)', borderRadius: 20, padding: '6px 14px', fontSize: 13, fontWeight: 700, color: '#fff' }}>
                 {other.emoji} {other.name}
               </div>
@@ -559,9 +565,9 @@ function ChatScreen({ match, myId, other, onBack, onBlock, myPrivacy = {} }: { m
           </div>
         </div>
       )}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', background: C.surface, borderBottom: `1px solid ${C.border}` }}>
-        <button aria-label="Go back" onClick={onBack} style={{ color: C.muted, fontSize: 20 }}>←</button>
-        <Avatar user={other} size={36} />
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 'calc(8px + env(safe-area-inset-top)) 16px 8px', background: C.surface, borderBottom: `1px solid ${C.border}` }}>
+        <NavButton kind="back" label="Go back" onClick={onBack} />
+        <EnlargeablePhoto person={other}><Avatar user={other} size={36} /></EnlargeablePhoto>
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 15 }}>{other.name}</div>
           <div style={{ fontSize: 11, color: other.online ? C.green : C.dim }}>{other.online ? 'Online' : 'Offline'}</div>
@@ -988,6 +994,7 @@ function Onboarding({ onComplete, onSignIn }: { onComplete: (p: Partial<Profile>
 
 // ─── Street View Modal ────────────────────────────────────────────────────────
 function StreetViewModal({ lat, lng, onClose }: { lat: number; lng: number; onClose: () => void }) {
+  useBackClose(onClose)
   const apiKey = import.meta.env.VITE_GOOGLE_MAPS_KEY as string | undefined
   const embedSrc = apiKey
     ? `https://www.google.com/maps/embed/v1/streetview?key=${apiKey}&location=${lat},${lng}&heading=0&pitch=0&fov=90`
@@ -997,7 +1004,7 @@ function StreetViewModal({ lat, lng, onClose }: { lat: number; lng: number; onCl
   return (
     <div style={{ position: 'absolute', inset: 0, zIndex: 200, background: C.bg, display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', background: C.surface, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
-        <button aria-label="Close street view" onClick={onClose} style={{ color: C.muted, fontSize: 20, lineHeight: 1, padding: '4px 8px 4px 0' }}>←</button>
+        <NavButton kind="back" label="Close street view" onClick={onClose} />
         <span style={{ fontWeight: 700, fontSize: 15 }}>📷 Street View</span>
         <a href={mapsUrl} target="_blank" rel="noopener noreferrer" style={{ marginLeft: 'auto', fontSize: 12, color: C.accent, textDecoration: 'none', background: `${C.accent}22`, padding: '5px 10px', borderRadius: 8, border: `1px solid ${C.accent}44` }}>
           Open in Maps ↗
@@ -1030,6 +1037,7 @@ function PulseRoomCreateModal({ myProfile, onConfirm, onCancel }: {
   onConfirm: (name: string, color: string) => void
   onCancel: () => void
 }) {
+  useBackClose(onCancel)
   const [name, setName] = useState(`${myProfile.name ?? 'My'}'s Room`)
   const [color, setColor] = useState(C.accent)
   const roomColors = [C.accent, C.purple, C.orange, '#06b6d4', '#10b981', '#ec4899']
@@ -1247,6 +1255,7 @@ function PulseRoomOverlay({ room, myProfile, onClose, onSend, blockedIds, onBloc
 
   // Unmounting tears down WebRTC, so closing mid-call needs a second tap; disarms after 3s.
   const requestClose = () => (videoOn && !confirmClose ? setConfirmClose(true) : onClose())
+  useBackClose(requestClose)
   useEffect(() => {
     if (!confirmClose) return
     const id = setTimeout(() => setConfirmClose(false), 3000)
@@ -2221,7 +2230,7 @@ function InAppToastContainer() {
   if (toasts.length === 0) return null
 
   return (
-    <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', width: '100%', maxWidth: 460, padding: '0 12px', zIndex: 999, display: 'flex', flexDirection: 'column', gap: 8, pointerEvents: 'none' }}>
+    <div style={{ position: 'fixed', top: 'calc(60px + env(safe-area-inset-top))', left: '50%', transform: 'translateX(-50%)', width: '100%', maxWidth: 460, padding: '0 12px', zIndex: 999, display: 'flex', flexDirection: 'column', gap: 8, pointerEvents: 'none' }}>
       {toasts.map(t => (
         <div key={t.id} style={{ background: C.surf2, border: `1px solid ${C.border2}`, borderRadius: 14, padding: '12px 16px', display: 'flex', gap: 12, alignItems: 'center', boxShadow: '0 8px 32px rgba(0,0,0,0.5)', animation: 'slideDown 0.25s ease', pointerEvents: 'auto' }}>
           <div style={{ width: 36, height: 36, borderRadius: '50%', background: `${C.accent}22`, border: `1px solid ${C.accent}44`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>
@@ -2295,7 +2304,7 @@ function ErrorToastContainer() {
   }, [])
   if (!toasts.length) return null
   return (
-    <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', width: '100%', maxWidth: 460, padding: '0 12px', zIndex: 1000, pointerEvents: 'none', display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <div style={{ position: 'fixed', top: 'calc(60px + env(safe-area-inset-top))', left: '50%', transform: 'translateX(-50%)', width: '100%', maxWidth: 460, padding: '0 12px', zIndex: 1000, pointerEvents: 'none', display: 'flex', flexDirection: 'column', gap: 6 }}>
       {toasts.map(t => (
         <div key={t.id} style={{ background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.35)', borderRadius: 12, padding: '11px 16px', color: '#ef4444', fontSize: 13, fontWeight: 600, animation: 'slideDown 0.2s ease', display: 'flex', gap: 8, alignItems: 'center' }}>
           <span>⚠️</span><span>{t.msg}</span>
@@ -2306,7 +2315,10 @@ function ErrorToastContainer() {
 }
 
 // ─── Auth Screen (Sign Up / Sign In) ──────────────────────────────────────────
-function AuthScreen({ onSuccess }: { onSuccess: () => void }) {
+// `hasSession`: a guest came here to save their account. Leaving must keep that session, because a fresh
+// anonymous sign-in would orphan their profile.
+function AuthScreen({ onSuccess, onClose, hasSession }: { onSuccess: () => void; onClose: () => void; hasSession: boolean }) {
+  useBackClose(onClose)
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -2346,8 +2358,9 @@ function AuthScreen({ onSuccess }: { onSuccess: () => void }) {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: C.bg, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+    <div style={{ minHeight: '100vh', background: C.bg, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 'calc(64px + env(safe-area-inset-top)) 24px 24px', position: 'relative' }}>
       <style>{GCSS}</style>
+      <NavButton kind="back" label="Go back" onClick={onClose} style={{ position: 'absolute', top: 'calc(12px + env(safe-area-inset-top))', left: 12 }} />
       <div style={{ width: '100%', maxWidth: 400 }}>
         <div style={{ textAlign: 'center', marginBottom: 36 }}>
           <img src="/brand/logo.webp" alt="The Hole Eaters" width={220} style={{ display: 'block', margin: '0 auto 8px', height: 'auto', mixBlendMode: 'lighten' }} />
@@ -2386,8 +2399,8 @@ function AuthScreen({ onSuccess }: { onSuccess: () => void }) {
               Forgot password?
             </button>
           )}
-          <button onClick={async () => { setLoading(true); await signInAnon().catch(() => {}); setLoading(false); onSuccess() }} style={{ color: C.dim, fontSize: 12 }}>
-            Continue as guest (session may not persist)
+          <button onClick={async () => { if (hasSession) { onClose(); return } setLoading(true); await signInAnon().catch(() => {}); setLoading(false); onSuccess() }} style={{ color: C.dim, fontSize: 12 }}>
+            {hasSession ? 'Continue as guest' : 'Continue as guest (session may not persist)'}
           </button>
         </div>
       </div>
@@ -2584,7 +2597,7 @@ function OfflineBanner() {
   }, [])
   if (!offline) return null
   return (
-    <div style={{ position: 'fixed', top: 52, left: 0, right: 0, zIndex: 900, background: '#92400e', padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
+    <div style={{ position: 'fixed', top: 'calc(52px + env(safe-area-inset-top))', left: 0, right: 0, zIndex: 900, background: '#92400e', padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
       <span>📡</span>
       <span style={{ fontSize: 12, fontWeight: 700, color: '#fef3c7' }}>No connection — some features unavailable</span>
     </div>
@@ -2602,6 +2615,7 @@ type ReportWithProfiles = Report & {
 type BanWithProfile = Ban & { profile: Pick<Profile, 'id' | 'name' | 'emoji' | 'color'> | null }
 
 function AdminDashboard({ onClose }: { onClose: () => void }) {
+  useBackClose(onClose)
   const [tab, setTab] = useState<'stats' | 'reports' | 'reviews' | 'spots' | 'videos' | 'users' | 'bans'>('stats')
   const [spotQueue, setSpotQueue] = useState<number | null>(null)
   const [flaggedReviews, setFlaggedReviews] = useState<FlaggedReview[]>([])
@@ -2663,8 +2677,8 @@ function AdminDashboard({ onClose }: { onClose: () => void }) {
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 900, background: C.bg, display: 'flex', flexDirection: 'column', animation: 'fadeIn 0.2s ease' }}>
       <style>{GCSS}</style>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', background: C.surface, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
-        <button onClick={onClose} style={{ color: C.muted, fontSize: 20 }}>←</button>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 'calc(8px + env(safe-area-inset-top)) 16px 8px', background: C.surface, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
+        <NavButton kind="back" label="Go back" onClick={onClose} />
         <div style={{ fontWeight: 800, fontSize: 15 }}>⚙️ Admin Dashboard</div>
         <div style={{ marginLeft: 'auto', fontSize: 11, color: C.dim, fontFamily: FONT }}>v{APP_VERSION}</div>
       </div>
@@ -2805,6 +2819,7 @@ function AdminDashboard({ onClose }: { onClose: () => void }) {
 
 // ─── Version / Changelog ───────────────────────────────────────────────────────
 function VersionScreen({ onClose }: { onClose: () => void }) {
+  useBackClose(onClose)
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 600, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
       <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }} onClick={onClose} />
@@ -2814,7 +2829,7 @@ function VersionScreen({ onClose }: { onClose: () => void }) {
             <div style={{ fontWeight: 800, fontSize: 18 }}>The Hole Eaters</div>
             <div style={{ fontSize: 12, color: C.dim, fontFamily: FONT }}>v{APP_VERSION}</div>
           </div>
-          <button onClick={onClose} style={{ color: C.dim, fontSize: 18 }}>✕</button>
+          <NavButton kind="close" label="Close" onClick={onClose} />
         </div>
         {CHANGELOG.map(entry => (
           <div key={entry.v} style={{ marginBottom: 24 }}>
@@ -2837,6 +2852,7 @@ function VersionScreen({ onClose }: { onClose: () => void }) {
 
 // ─── Profile Editor ───────────────────────────────────────────────────────────
 function ProfileEditor({ profile, onSave, onClose }: { profile: Partial<Profile>; onSave: (updated: Partial<Profile>) => Promise<void>; onClose: () => void }) {
+  useBackClose(onClose)
   const [form, setForm] = useState({
     name: profile.name ?? '',
     age: String(profile.age ?? ''),
@@ -2891,7 +2907,7 @@ function ProfileEditor({ profile, onSave, onClose }: { profile: Partial<Profile>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '18px 20px 14px', borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
           <div style={{ fontWeight: 800, fontSize: 16 }}>Edit Profile</div>
           <div style={{ display: 'flex', gap: 10 }}>
-            <button aria-label="Close editor" onClick={onClose} style={{ color: C.dim, fontSize: 18, padding: '0 4px' }}>✕</button>
+            <NavButton kind="close" label="Close editor" onClick={onClose} />
           </div>
         </div>
 
@@ -3130,9 +3146,11 @@ export default function App() {
   const [alertAsk, setAlertAsk] = useState<{ title: string; body: string } | null>(null)
   const [showInstall, setShowInstall] = useState(false)
   const [showAuth, setShowAuth] = useState(false)
+  useBackClose(() => setScreen('map'), screen !== 'map', false) // back from any tab lands on the map
   // Sessions without an account get a reduced view; the database enforces it (videos + global chat RLS).
   const needsAccount = !user || !!user.is_anonymous
   const [showViewed, setShowViewed] = useState(false)
+  useBackClose(() => setShowViewed(false), showViewed)
   const [showAdmin, setShowAdmin] = useState(false)
   const [showVersion, setShowVersion] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
@@ -3678,7 +3696,7 @@ export default function App() {
   )
   if (!(authReady && profileReady && splashMinDone)) return <Splash />
   if (activeMatch) return <ChatScreen match={activeMatch.match} myId={user!.id} other={activeMatch.other} onBack={() => setActiveMatch(null)} onBlock={handleBlock} myPrivacy={myProfile?.privacy ?? {}} />
-  if (showAuth) return <AuthScreen onSuccess={() => setShowAuth(false)} />
+  if (showAuth) return <AuthScreen onSuccess={() => setShowAuth(false)} onClose={() => setShowAuth(false)} hasSession={!!user} />
   if (!myProfile?.name) return <Onboarding onComplete={handleOnboardingComplete} onSignIn={() => setShowAuth(true)} />
 
   const TAB_H = 60
@@ -3690,7 +3708,7 @@ export default function App() {
       <OfflineBanner />
 
       {/* Header */}
-      <header role="banner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '10px 16px', background: C.surface, borderBottom: `1px solid ${C.border}`, flexShrink: 0, zIndex: 200 }}>
+      <header role="banner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: 'calc(10px + env(safe-area-inset-top)) 16px 10px', background: C.surface, borderBottom: `1px solid ${C.border}`, flexShrink: 0, zIndex: 200 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
           <img src="/brand/emblem.webp" alt="" width={28} height={28} style={{ mixBlendMode: 'lighten', flexShrink: 0 }} />
           <div className="he-hide-xnarrow" style={{ fontWeight: 800, fontSize: 14, letterSpacing: 1, whiteSpace: 'nowrap' }}>HOLE EATERS</div>
@@ -3850,7 +3868,9 @@ export default function App() {
               <div style={{ padding: '0 20px 20px' }}>
                 <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: -60 }}>
                   <div style={{ position: 'relative', marginLeft: 16, zIndex: 2 }}>
-                    <Avatar user={{ ...myProfile, online: true }} size={112} ghost={isGhost} />
+                    {isGhost
+                      ? <Avatar user={{ ...myProfile, online: true }} size={112} ghost />
+                      : <EnlargeablePhoto person={myProfile}><Avatar user={{ ...myProfile, online: true }} size={112} /></EnlargeablePhoto>}
                     <button aria-label="Change profile photo" onClick={() => setEditingProfile(true)} style={{ position: 'absolute', bottom: 2, right: -2, width: 30, height: 30, borderRadius: '50%', background: C.accent, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, boxShadow: '0 2px 8px rgba(0,0,0,0.5)', zIndex: 3 }}>✏️</button>
                   </div>
                   <button onClick={() => setEditingProfile(true)} style={{ padding: '8px 18px', borderRadius: 20, background: 'transparent', border: `1px solid ${C.border2}`, color: C.text, fontSize: 13, fontWeight: 700 }}>Edit profile</button>
@@ -4140,7 +4160,7 @@ export default function App() {
           <div style={{ position: 'relative', background: C.surf2, borderRadius: '22px 22px 0 0', maxHeight: '85vh', overflow: 'auto', animation: 'slideUp 0.25s ease' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: `1px solid ${C.border}` }}>
               <div style={{ fontWeight: 800, fontSize: 16 }}>👁️ Who Viewed You</div>
-              <button aria-label="Close" onClick={() => setShowViewed(false)} style={{ color: C.dim, fontSize: 18 }}>✕</button>
+              <NavButton kind="close" label="Close" onClick={() => setShowViewed(false)} />
             </div>
             <ViewedMeScreen userId={user.id} />
           </div>

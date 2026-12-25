@@ -1,3 +1,5 @@
+import { useBackClose } from '../lib/backStack'
+import { NavButton } from './NavButton'
 import { useEffect, useState, type ReactNode } from 'react'
 import { VENUE, COMMUNITY } from '../lib/spotMarker'
 import { SPOT_KINDS, REPORT_REASONS, addSpot, checkInSpot, checkOutSpot, voteSpot, reportSpot, getSpotsForReview, moderateSpot,
@@ -13,6 +15,7 @@ const SAFETY = 'Be discreet and respectful, and know local laws: sex in public p
 
 /** `extra` renders under the check-in and vote buttons (nights at this spot). */
 export function SpotSheet({ spot, theme: t, onClose, onChanged, extra }: { spot: Spot; theme: SpotsTheme; onClose: () => void; onChanged: () => void; extra?: ReactNode }) {
+  useBackClose(onClose)
   const [s, setS] = useState(spot)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
@@ -54,7 +57,7 @@ export function SpotSheet({ spot, theme: t, onClose, onChanged, extra }: { spot:
             <div style={{ fontWeight: 800, fontSize: 18, color: t.text, overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.name}</div>
             <div style={{ fontSize: 12, color: t.muted }}>{kind.label} · {s.source === 'osm' ? 'Venue from OpenStreetMap' : 'Community spot'}</div>
           </div>
-          <button aria-label="Close" onClick={onClose} style={{ width: 34, height: 34, borderRadius: '50%', background: t.surf3, color: t.muted, fontSize: 16 }}>✕</button>
+          <NavButton kind="close" label="Close" onClick={onClose} />
         </div>
 
         {s.status === 'pending' && <div style={{ fontSize: 12, color: t.amber, background: `${t.amber}18`, borderRadius: 10, padding: '8px 10px', marginBottom: 10 }}>⏳ Waiting for review. Only you can see it until an admin approves it.</div>}
@@ -100,6 +103,7 @@ export function SpotSheet({ spot, theme: t, onClose, onChanged, extra }: { spot:
 }
 
 export function AddSpotSheet({ at, theme: t, onClose, onAdded }: { at: { lat: number; lng: number }; theme: SpotsTheme; onClose: () => void; onAdded: () => void }) {
+  useBackClose(onClose)
   const [kind, setKind] = useState<SpotKind | null>(null)
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')
@@ -119,7 +123,10 @@ export function AddSpotSheet({ at, theme: t, onClose, onAdded }: { at: { lat: nu
   return (
     <div style={overlay} onClick={onClose}>
       <div role="dialog" aria-label="Add a spot" onClick={e => e.stopPropagation()} style={sheet(t)}>
-        <div style={{ fontWeight: 800, fontSize: 18, color: t.text, marginBottom: 4 }}>Add a spot</div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+          <div style={{ fontWeight: 800, fontSize: 18, color: t.text }}>Add a spot</div>
+          <NavButton kind="close" label="Close" onClick={onClose} />
+        </div>
         <div style={{ fontSize: 12, color: t.muted, marginBottom: 12 }}>Pinned where the map is centred. Spots are reviewed before anyone else sees them.</div>
         <div role="radiogroup" aria-label="Kind of spot" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
           {(Object.keys(SPOT_KINDS) as SpotKind[]).map(k => (

@@ -1,3 +1,5 @@
+import { useBackClose } from '../lib/backStack'
+import { NavButton } from './NavButton'
 import { useEffect, useState } from 'react'
 import { getInsights, type Insights as Data } from '../lib/supabase'
 import { optionLabel } from '../lib/profileDetails'
@@ -63,6 +65,7 @@ function Bars({ data: raw, t, order, labels, empty }: { data: Record<string, num
 }
 
 export function Insights({ theme: t, onClose }: { theme: InsightsTheme; onClose: () => void }) {
+  useBackClose(onClose)
   const [days, setDays] = useState(30)
   const [data, setData] = useState<Data | null>(null)
   const [loading, setLoading] = useState(true)
@@ -74,9 +77,9 @@ export function Insights({ theme: t, onClose }: { theme: InsightsTheme; onClose:
 
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 880, background: t.bg, display: 'flex', flexDirection: 'column' }}>
-      <header style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', borderBottom: `1px solid ${t.border}`, background: t.surface }}>
-        <button aria-label="Back" onClick={onClose} style={{ width: 40, height: 40, borderRadius: '50%', background: t.surf3, color: t.text, fontSize: 20 }}>‹</button>
-        <h1 style={{ flex: 1, textAlign: 'center', fontSize: 20, fontWeight: 800, color: t.text, marginRight: 40 }}>Insights</h1>
+      <header style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 'calc(8px + env(safe-area-inset-top)) 16px 8px', borderBottom: `1px solid ${t.border}`, background: t.surface }}>
+        <NavButton kind="back" label="Back" onClick={onClose} />
+        <h1 style={{ flex: 1, textAlign: 'center', fontSize: 20, fontWeight: 800, color: t.text, marginRight: 44 }}>Insights</h1>
       </header>
       <div style={{ flex: 1, overflowY: 'auto', padding: '16px 16px 40px' }}>
         <div role="tablist" aria-label="Period" style={{ display: 'flex', gap: 6, background: t.surf2, borderRadius: 14, padding: 4, marginBottom: 16 }}>
