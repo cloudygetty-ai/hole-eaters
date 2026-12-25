@@ -1,3 +1,4 @@
+import { useBackClose } from '../lib/backStack'
 import { useEffect, useState } from 'react'
 import { getMatches, type Profile } from '../lib/supabase'
 import { getMyTrios, inviteThird, myTurn, respondTrio, withdrawTrio, type Trio } from '../lib/trios'
@@ -16,6 +17,7 @@ function Face({ p, size = 36, t }: { p: Mini | null; size?: number; t: TrioTheme
 
 /** Bottom sheet: pick which of your chats is your partner for this 3-way with `third`. */
 export function TrioInviteSheet({ theme: t, myId, third, onClose, onSent }: { theme: TrioTheme; myId: string; third: Mini; onClose: () => void; onSent: () => void }) {
+  useBackClose(onClose)
   const [partners, setPartners] = useState<Mini[] | null>(null)
   const [pick, setPick] = useState<string | null>(null)
   const [note, setNote] = useState('')
