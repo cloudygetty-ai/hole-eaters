@@ -1,6 +1,9 @@
 import { useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from 'react'
 import * as maplibregl from "maplibre-gl";
 import { SpotSheet, AddSpotSheet, SpotsReviewQueue, type SpotsTheme } from './components/Spots'
+import { GlowSheet, DropGlowSheet } from './components/Afterglow'
+import { useGlowLayer } from './lib/useGlowLayer'
+import type { Glow } from './lib/afterglow'
 import { spotMarkerEl } from './lib/spotMarker'
 import { MediaImg, MediaVideo } from './components/Media'
 import { NavButton, StickyClose } from './components/NavButton'
@@ -1462,6 +1465,10 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
   const [pickingSpot, setPickingSpot] = useState(false)
   const [addSpotAt, setAddSpotAt] = useState<{ lat: number; lng: number } | null>(null)
   const [spotsHint, setSpotsHint] = useState<string | null>(null)
+  // Afterglow layer: anonymous fading traces (components/Afterglow.tsx)
+  const [showGlows, setShowGlows] = useState(() => { try { return localStorage.getItem('he_show_glows') !== '0' } catch { return true } })
+  const [openGlow, setOpenGlow] = useState<Glow | null>(null)
+  const [dropGlowAt, setDropGlowAt] = useState<{ lat: number; lng: number } | null>(null)
   // Grid fallback only when the device has no WebGL or the map failed MAX_MAP_TRIES times
   const [mapFailed, setMapFailed] = useState(() => !hasWebGL())
   const triesRef = useRef(0)
@@ -1637,6 +1644,14 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
     spotMarkersRef.current = spots.map(s =>
       new maplibregl.Marker({ element: spotMarkerEl(s, () => setOpenSpot(s)) }).setLngLat([s.lng, s.lat]).addTo(mapRef.current!))
   }, [spots, showSpots, mapReady])
+
+  const { reload: reloadGlows } = useGlowLayer(mapReady ? mapRef.current : null, mapReady, showGlows, setOpenGlow)
+  const toggleGlows = () => setShowGlows(v => {
+    try { localStorage.setItem('he_show_glows', v ? '0' : '1') } catch { /* noop */ }
+    return !v
+  })
+  // Glows go where you are, not where the map is pointed
+  const startGlow = () => gpsCoords ? setDropGlowAt(gpsCoords) : showError('Turn on location to leave a glow')
 
   const toggleSpots = () => setShowSpots(v => {
     try { localStorage.setItem('he_show_spots', v ? '0' : '1') } catch { /* noop */ }
@@ -1875,6 +1890,25 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
             ＋<span style={{ display: 'block', fontSize: 9, fontWeight: 700, marginTop: 3, letterSpacing: 0.3, opacity: 0.85 }}>Add</span>
           </button>
         )}
+        <button
+          onClick={toggleGlows}
+          title={showGlows ? 'Hide glows' : 'Show glows'}
+          aria-label={showGlows ? 'Hide glows' : 'Show glows'}
+          aria-pressed={showGlows}
+          style={{ background: showGlows ? 'rgba(181,124,255,0.25)' : 'rgba(0,0,0,0.65)', backdropFilter: 'blur(10px)', border: `1px solid ${showGlows ? '#b57cff' : C.border2}`, borderRadius: 10, padding: '6px 10px', fontSize: 16, color: '#fff', lineHeight: 1 }}
+        >
+          ✨<span style={{ display: 'block', fontSize: 9, fontWeight: 700, marginTop: 3, letterSpacing: 0.3, opacity: 0.85 }}>Glows</span>
+        </button>
+        {showGlows && (
+          <button
+            onClick={() => { setOpenGlow(null); startGlow() }}
+            title="Leave a glow"
+            aria-label="Leave a glow"
+            style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(10px)', border: `1px solid ${C.border2}`, borderRadius: 10, padding: '6px 10px', fontSize: 16, color: '#fff', lineHeight: 1 }}
+          >
+            🕯️<span style={{ display: 'block', fontSize: 9, fontWeight: 700, marginTop: 3, letterSpacing: 0.3, opacity: 0.85 }}>Glow</span>
+          </button>
+        )}
         {!following && (
           <button
             onClick={recenter}
@@ -1912,6 +1946,9 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
         </>
       )}
       {openSpot && <SpotSheet key={openSpot.id} spot={openSpot} theme={ST} onClose={() => setOpenSpot(null)} onChanged={loadSpots} extra={spotExtra?.(openSpot, () => setOpenSpot(null))} />}
+      {openGlow && <GlowSheet key={openGlow.id} glow={openGlow} theme={ST} onClose={() => setOpenGlow(null)} onChanged={reloadGlows} />}
+      {dropGlowAt && <DropGlowSheet at={dropGlowAt} theme={ST} onClose={() => setDropGlowAt(null)}
+        onDropped={() => { setDropGlowAt(null); showError(`🕯️ Glow left. Others will see it in a few minutes.`); reloadGlows() }} />}
       {addSpotAt && <AddSpotSheet at={addSpotAt} theme={ST} onClose={() => setAddSpotAt(null)}
         onAdded={() => { setAddSpotAt(null); showError('📍 Spot sent for review — only you can see it for now'); loadSpots() }} />}
 
