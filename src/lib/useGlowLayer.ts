@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import * as maplibregl from 'maplibre-gl'
+import type * as maplibregl from 'maplibre-gl'
+import type { MapLib } from './mapLib'
 import { getGlows, type Glow } from './afterglow'
 import { glowMarkerEl } from './glowMarker'
 
@@ -12,8 +13,9 @@ async function glowsInView(map: maplibregl.Map): Promise<Glow[]> {
   return getGlows({ south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() })
 }
 
-/** Loads glows in view after each pan/zoom (and once a minute) and keeps their markers on the map. */
-export function useGlowLayer(map: maplibregl.Map | null, ready: boolean, enabled: boolean, onOpen: (g: Glow) => void) {
+/** Loads glows in view after each pan/zoom (and once a minute) and keeps their markers on the map.
+ *  `ml` is the lazily loaded map library (see mapLib.ts): a static import would put MapLibre back in the app shell. */
+export function useGlowLayer(ml: MapLib | null, map: maplibregl.Map | null, ready: boolean, enabled: boolean, onOpen: (g: Glow) => void) {
   const [glows, setGlows] = useState<Glow[]>([])
   const markers = useRef<maplibregl.Marker[]>([])
   const openRef = useRef(onOpen)
@@ -38,10 +40,10 @@ export function useGlowLayer(map: maplibregl.Map | null, ready: boolean, enabled
   useEffect(() => {
     markers.current.forEach(m => m.remove())
     markers.current = []
-    if (!map || !ready || !enabled) return
-    markers.current = glows.map(g => new maplibregl.Marker({ element: glowMarkerEl(g, () => openRef.current(g)) }).setLngLat([g.lng, g.lat]).addTo(map))
+    if (!ml || !map || !ready || !enabled) return
+    markers.current = glows.map(g => new ml.Marker({ element: glowMarkerEl(g, () => openRef.current(g)) }).setLngLat([g.lng, g.lat]).addTo(map))
     return () => { markers.current.forEach(m => m.remove()); markers.current = [] }
-  }, [glows, map, ready, enabled])
+  }, [ml, glows, map, ready, enabled])
 
   return { glows: enabled ? glows : [], reload: load }
 }

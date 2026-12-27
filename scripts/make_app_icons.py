@@ -36,3 +36,5 @@ save(tile, 512, 'public/icons/icon-512.png')
 # Android may crop to a circle 80% wide
 save(padded(0.74), 512, 'public/icons/maskable-512.png')
 save(emblem, 48, 'public/favicon.png')
+# Browsers ask for /favicon.ico on their own, so it has to exist too
+emblem.resize((48, 48), Image.LANCZOS).save('public/favicon.ico', sizes=[(16, 16), (32, 32), (48, 48)])
