@@ -42,7 +42,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
         // Precache only what the app needs to open. Stickers (~0.6 MB) are cached the first time
         // they're shown, and the 512 px icons are fetched by the phone itself when it installs.
-        globIgnores: ['stickers/**', 'icons/icon-512.png', 'icons/maskable-512.png'],
+        // The street view viewer (~1 MB) is fetched only when someone opens it.
+        globIgnores: ['stickers/**', 'icons/icon-512.png', 'icons/maskable-512.png', 'assets/StreetView-*', 'assets/mapillary*'],
         importScripts: ['/sw-push.js'],
         // App routes get the app shell offline; the landing (/) is served from its own precached HTML.
         // Workbox matches path + query, so /app?tab=inbox (notification taps, Home Screen shortcuts) needs the `\?`.
