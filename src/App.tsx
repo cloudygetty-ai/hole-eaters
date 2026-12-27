@@ -37,7 +37,7 @@ import { TodCard, TodPicker, type TodTheme } from './components/TruthOrDare'
 import { pickTod, todFallback, todKey, type TodKind, type TodLevel } from './lib/truthOrDare'
 import { ensureDeviceKey } from './lib/e2ee'
 import { PrivacySettings, LockScreen, type PrivacyTheme } from './components/PrivacySettings'
-import { ReportForm, SafetySheet, type SafetyTarget, type SafetyTheme } from './components/SafetyActions'
+import { ReportForm, SafetySheet, AnonPostSheet, type SafetyTarget, type SafetyTheme } from './components/SafetyActions'
 import { Insights } from './components/Insights'
 import { ProfileInsightCard } from './components/ProfileInsight'
 import { PickedForYou, SecondChances } from './components/Discover'
@@ -1946,7 +1946,7 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
         </>
       )}
       {openSpot && <SpotSheet key={openSpot.id} spot={openSpot} theme={ST} onClose={() => setOpenSpot(null)} onChanged={loadSpots} extra={spotExtra?.(openSpot, () => setOpenSpot(null))} />}
-      {openGlow && <GlowSheet key={openGlow.id} glow={openGlow} theme={ST} onClose={() => setOpenGlow(null)} onChanged={reloadGlows} />}
+      {openGlow && <GlowSheet key={openGlow.id} glow={openGlow} theme={ST} myId={myProfile.id ?? ''} onClose={() => setOpenGlow(null)} onChanged={reloadGlows} />}
       {dropGlowAt && <DropGlowSheet at={dropGlowAt} theme={ST} onClose={() => setDropGlowAt(null)}
         onDropped={() => { setDropGlowAt(null); showError(`🕯️ Glow left. Others will see it in a few minutes.`); reloadGlows() }} />}
       {addSpotAt && <AddSpotSheet at={addSpotAt} theme={ST} onClose={() => setAddSpotAt(null)}
@@ -1991,12 +1991,23 @@ const WH_CSS = `
 `
 
 // ─── The Buffet Global Chat ───────────────────────────────────────────────────
+const HIDDEN_GHOSTS_KEY = 'he-hidden-ghost-posts'
 function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string | null; isGhost: boolean; blockedIds: Set<string>; onBlock: (id: string) => void }) {
   const onlineIds = useOnlineIds()
   const [allMessages, setMessages] = useState<GlobalMessage[]>([])
   // People you blocked drop out of the room for you. Ghost posts carry no sender, so they can't be matched.
-  const messages = useMemo(() => allMessages.filter(m => !m.sender_id || !blockedIds.has(m.sender_id)), [allMessages, blockedIds])
+  // Ghost posts you hid or reported stay hidden on this device
+  const [hiddenGhosts, setHiddenGhosts] = useState<Set<string>>(() => {
+    try { return new Set(JSON.parse(localStorage.getItem(HIDDEN_GHOSTS_KEY) ?? '[]') as string[]) } catch { return new Set() }
+  })
+  const hideGhost = (id: string) => setHiddenGhosts(prev => {
+    const next = new Set(prev).add(id)
+    try { localStorage.setItem(HIDDEN_GHOSTS_KEY, JSON.stringify([...next].slice(-200))) } catch { /* private mode: hidden for this visit only */ }
+    return next
+  })
+  const messages = useMemo(() => allMessages.filter(m => (!m.sender_id || !blockedIds.has(m.sender_id)) && !hiddenGhosts.has(m.id)), [allMessages, blockedIds, hiddenGhosts])
   const [safety, setSafety] = useState<(SafetyTarget & { said: string }) | null>(null)
+  const [ghostSafety, setGhostSafety] = useState<{ id: string; said: string } | null>(null)
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const [onlineCount, setOnlineCount] = useState(0)
@@ -2140,7 +2151,10 @@ function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string |
                 <div style={{ background: 'rgba(100,255,218,0.06)', border: `1px solid ${C.ghost}22`, borderRadius: '4px 18px 18px 18px', padding: '10px 14px', fontSize: 14, lineHeight: 1.45, color: C.ghost }}>
                   {displayContent}
                 </div>
-                <div style={{ fontSize: 10, color: WH.dim, marginTop: 3, fontFamily: FONT }}>{fmt(msg.created_at)}</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 3 }}>
+                  <span style={{ fontSize: 10, color: WH.dim, fontFamily: FONT }}>{fmt(msg.created_at)}</span>
+                  {userId && <button onClick={() => setGhostSafety({ id: msg.id, said: displayContent })} aria-label="Report or hide this ghost post" style={{ padding: '0 4px', fontSize: 11, color: WH.dim }}>🚩</button>}
+                </div>
               </div>
             </div>
           )
@@ -2187,6 +2201,12 @@ function GlobalChat({ userId, isGhost, blockedIds, onBlock }: { userId: string |
       {safety && userId && (
         <SafetySheet theme={SFT} myId={userId} target={safety} onClose={() => setSafety(null)} onBlock={onBlock}
           context={`Reported from The Buffet. Their message: "${safety.said.slice(0, 300)}"`} />
+      )}
+      {ghostSafety && userId && (
+        <AnonPostSheet theme={SFT} myId={userId} kind="ghost_post" postId={ghostSafety.id} label="this ghost post" quote={ghostSafety.said.slice(0, 200)}
+          onHide={() => { hideGhost(ghostSafety.id); return null }}
+          onReported={() => { const id = ghostSafety.id; setTimeout(() => { hideGhost(id); setGhostSafety(null) }, 1500) }}
+          onClose={() => setGhostSafety(null)} />
       )}
 
       {/* Input bar */}
@@ -2474,6 +2494,8 @@ function FinishProfileNudge({ profile, onOpen }: { profile: Partial<Pick<Profile
   )
 }
 
+const UPGRADE_SNOOZE_KEY = 'he_upgrade_snoozed_until'
+const UPGRADE_SNOOZE_MS = 3 * 24 * 60 * 60 * 1000
 function UpgradeBanner({ isAnon }: { isAnon: boolean }) {
   const [show, setShow] = useState(false)
   const [expanded, setExpanded] = useState(false)
@@ -2482,10 +2504,14 @@ function UpgradeBanner({ isAnon }: { isAnon: boolean }) {
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
 
+  // Most profiles are guests (no email), and a guest profile lives only in this browser. Closing the banner
+  // snoozes it for a few days instead of hiding it for good, so nobody loses their profile without a second ask.
   useEffect(() => {
     if (!isAnon) return
-    const dismissed = localStorage.getItem('he_upgrade_dismissed')
-    if (!dismissed) setTimeout(() => setShow(true), 15000)
+    const snoozedUntil = Number(localStorage.getItem(UPGRADE_SNOOZE_KEY) ?? 0)
+    if (Date.now() < snoozedUntil) return
+    const timer = setTimeout(() => setShow(true), 15000)
+    return () => clearTimeout(timer)
   }, [isAnon])
 
   if (!show || done || !isAnon) return null
@@ -2496,7 +2522,6 @@ function UpgradeBanner({ isAnon }: { isAnon: boolean }) {
     const { error } = await upgradeAnon(email.trim(), password)
     if (error) { showError(error.message); setLoading(false); return }
     setDone(true)
-    localStorage.setItem('he_upgrade_dismissed', '1')
   }
 
   return (
@@ -2507,10 +2532,10 @@ function UpgradeBanner({ isAnon }: { isAnon: boolean }) {
             <span style={{ fontSize: 18 }}>🔐</span>
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 700, fontSize: 13 }}>Save your account</div>
-              <div style={{ fontSize: 11, color: C.dim }}>Guest sessions can expire. Add email to keep your profile.</div>
+              <div style={{ fontSize: 11, color: C.dim }}>Your guest profile lives only in this browser. Add an email so clearing it or changing phones doesn't lose your profile and chats.</div>
             </div>
             <button onClick={() => setExpanded(true)} style={{ padding: '6px 12px', borderRadius: 8, background: C.purple, color: '#fff', fontWeight: 700, fontSize: 12 }}>Save</button>
-            <button onClick={() => { setShow(false); localStorage.setItem('he_upgrade_dismissed', '1') }} style={{ color: C.dim, fontSize: 16 }}>✕</button>
+            <button aria-label="Not now" onClick={() => { setShow(false); localStorage.setItem(UPGRADE_SNOOZE_KEY, String(Date.now() + UPGRADE_SNOOZE_MS)) }} style={{ color: C.dim, fontSize: 16 }}>✕</button>
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -2772,7 +2797,7 @@ function AdminDashboard({ onClose }: { onClose: () => void }) {
                 <div style={{ display: 'flex', gap: 10, marginBottom: 10 }}>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: 13, fontWeight: 700 }}>{r.reported?.name ?? 'Unknown'} <span style={{ color: C.dim, fontWeight: 400 }}>reported for</span> {r.reason}</div>
-                    <div style={{ fontSize: 12, color: C.dim, marginTop: 2 }}>by {r.reporter?.name ?? 'Unknown'}</div>
+                    <div style={{ fontSize: 12, color: C.dim, marginTop: 2 }}>by {r.reporter?.name ?? (r.reporter_id ? 'Unknown' : 'a member (kept private: anonymous post)')}</div>
                     {r.details && <div style={{ fontSize: 12, color: C.muted, marginTop: 4, fontStyle: 'italic' }}>"{r.details}"</div>}
                   </div>
                 </div>

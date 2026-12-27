@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useBackClose } from '../lib/backStack'
 import { NavButton } from './NavButton'
 import type { SpotsTheme } from './Spots'
-import { GLOW_MOODS, GLOW_HOURS, GLOW_NOTE_MAX, GLOW_DELAY_MIN, dropGlow, resonateGlow, revealToGlow, removeGlow, glowNoteProblem,
+import { AnonPostSheet } from './SafetyActions'
+import { GLOW_MOODS, GLOW_HOURS, GLOW_NOTE_MAX, GLOW_DELAY_MIN, dropGlow, resonateGlow, revealToGlow, removeGlow, hideGlow, glowNoteProblem,
   type Glow, type GlowMood } from '../lib/afterglow'
 
 // Afterglow UI: the glow sheet and the leave-a-glow sheet. Map layer: lib/useGlowLayer.ts. Data: lib/afterglow.ts
@@ -13,8 +14,9 @@ function fadeLabel(strength: number) {
   return strength > 0.66 ? 'Fresh' : strength > 0.33 ? 'Fading' : 'Almost gone'
 }
 
-export function GlowSheet({ glow, theme: t, onClose, onChanged }: { glow: Glow; theme: SpotsTheme; onClose: () => void; onChanged: () => void }) {
+export function GlowSheet({ glow, theme: t, myId, onClose, onChanged }: { glow: Glow; theme: SpotsTheme; myId: string; onClose: () => void; onChanged: () => void }) {
   useBackClose(onClose)
+  const [safety, setSafety] = useState(false)
   const [g, setG] = useState(glow)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
@@ -40,6 +42,14 @@ export function GlowSheet({ glow, theme: t, onClose, onChanged }: { glow: Glow; 
     if (!err) { onChanged(); onClose() }
     return err
   })
+
+  const hide = async () => {
+    const r = await hideGlow(g.id)
+    if (r.error) return r.error
+    if (!r.ok) return gone
+    onChanged(); onClose(); return null
+  }
+  const reported = () => { onChanged(); setTimeout(onClose, 1500) }
 
   const btn = (on: boolean, color = t.green) => ({ flex: 1, padding: '12px 8px', borderRadius: 12, fontWeight: 700, fontSize: 13, background: on ? `${color}22` : t.surf3, border: `1px solid ${on ? color : t.border2}`, color: on ? color : t.text })
 
@@ -76,7 +86,10 @@ export function GlowSheet({ glow, theme: t, onClose, onChanged }: { glow: Glow; 
           <div style={{ fontSize: 11, color: t.dim, lineHeight: 1.5 }}>
             “Felt this” is anonymous. “Let them know” sends them a like; if they like you back, you match.
           </div>
+          <button onClick={() => setSafety(true)} style={{ display: 'block', margin: '10px auto 0', padding: 8, fontSize: 12, fontWeight: 700, color: t.muted }}>🚩 Report or hide this glow</button>
         </>}
+        {safety && <AnonPostSheet theme={t} myId={myId} kind="glow" postId={g.id} label="this glow" quote={g.note}
+          onHide={hide} onReported={reported} onClose={() => setSafety(false)} />}
 
         {note && <div role="status" style={{ fontSize: 13, color: t.amber, marginTop: 10 }}>{note}</div>}
       </div>
