@@ -51,7 +51,7 @@ import { MAX_UPLOAD_MB, uploadErrorMessage, uploadTooBig } from './lib/uploadLim
 import type { ProfileDetails } from './lib/profileDetails'
 import { VideoFeed, type VideoTheme } from './components/VideoFeed'
 import { AccountGate } from './components/AccountGate'
-import { usePulseRooms, PULSE_TTL, type PulseRoom } from './lib/pulseRooms'
+import { usePulseRooms, crowdLeaving, roomStatus, PULSE_TTL, type PulseRoom } from './lib/pulseRooms'
 import { useNights, nightWhen, type Night } from './lib/nights'
 import { EmptyMapCard } from './components/EmptyMapCard'
 import { alertAskCopy, canAskForAlerts, markAlertAsked, type AlertReason } from './lib/alertAsk'
@@ -1278,7 +1278,8 @@ function PulseRoomOverlay({ room, myProfile, onClose, onSend, blockedIds, onBloc
     return `${m}:${sec.toString().padStart(2, '0')}`
   }
 
-  const pct = Math.min(100, Math.max(0, (timeLeft / PULSE_TTL) * 100)) // night rooms run longer than an hour
+  // An auto room's clock keeps getting renewed, so a draining bar would mislead until the crowd leaves
+  const pct = room.spot && !crowdLeaving(room) ? 100 : Math.min(100, Math.max(0, (timeLeft / PULSE_TTL) * 100)) // night rooms run longer than an hour
 
   const send = () => {
     if (!input.trim()) return
@@ -1312,7 +1313,9 @@ function PulseRoomOverlay({ room, myProfile, onClose, onSend, blockedIds, onBloc
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
             <span style={{ fontSize: 12, color: C.muted, fontVariantNumeric: 'tabular-nums' }}>
-              {room.memberIds.length} in room · <time role="timer" aria-label={`${fmt(timeLeft)} remaining`} style={{ color: timeLeft < 300000 ? '#ef4444' : C.muted, fontFamily: FONT }}>{fmt(timeLeft)}</time> left
+              {room.spot && !crowdLeaving(room)
+                ? 'Opened by the crowd · stays open while people are here'
+                : <>{room.spot ? 'Crowd’s moving on' : `${room.memberIds.length} in room`} · <time role="timer" aria-label={`${fmt(timeLeft)} remaining`} style={{ color: timeLeft < 300000 ? '#ef4444' : C.muted, fontFamily: FONT }}>{fmt(timeLeft)}</time> left</>}
             </span>
             {/* Primary CTA: filled accent, dark label (≈6.2:1) — white on #ff4d6d fails AA. */}
             <button onClick={() => setVideoOn(v => !v)} aria-pressed={videoOn} style={{ minHeight: 44, padding: '0 16px', borderRadius: 12, fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8, background: videoOn ? 'transparent' : C.accent, color: videoOn ? C.accent : C.bg, border: `1.5px solid ${C.accent}`, flexShrink: 0, transition: 'all 0.15s' }}>
@@ -1726,23 +1729,24 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
     const nightRooms = new Set(nights.map(n => n.room_id).filter(Boolean))
     const ringRooms = pulseRooms.filter(r => Date.now() < r.expiresAt && !nightRooms.has(r.id))
     ringRooms.forEach((room, i) => {
+      // Auto rooms sit at their spot; rooms people start have no place, so they ring around you
       const angle = (i / Math.max(ringRooms.length, 1)) * Math.PI * 2
-      const lat = anchorLat + Math.sin(angle) * 0.0012
-      const lng = anchorLng + Math.cos(angle) * 0.0015
+      const lat = room.spot?.lat ?? anchorLat + Math.sin(angle) * 0.0012
+      const lng = room.spot?.lng ?? anchorLng + Math.cos(angle) * 0.0015
       const el = document.createElement('div')
       el.style.cssText = `display:flex;flex-direction:column;align-items:center;cursor:pointer;`
       const beacon = document.createElement('div')
       beacon.style.cssText = `width:42px;height:42px;border-radius:50%;background:${room.pulseColor}22;border:2px solid ${room.pulseColor};display:flex;align-items:center;justify-content:center;font-size:18px;box-shadow:0 0 18px ${room.pulseColor}55;animation:roomGlow 2s infinite;`
-      beacon.textContent = '📡'
+      beacon.textContent = room.spot ? '🔥' : '📡'
       const lbl = document.createElement('div')
       lbl.style.cssText = `font-size:9px;color:${room.pulseColor};margin-top:4px;white-space:nowrap;font-family:'DM Mono',monospace;font-weight:700;background:rgba(8,9,13,0.75);padding:2px 7px;border-radius:5px;`
       lbl.textContent = room.name
       const sub = document.createElement('div')
       sub.style.cssText = `font-size:9px;color:#6b6d7d;margin-top:1px;white-space:nowrap;font-family:'DM Mono',monospace;background:rgba(8,9,13,0.75);padding:1px 6px;border-radius:4px;`
-      sub.textContent = `${room.memberIds.length} inside`
+      sub.textContent = roomStatus(room)
       el.appendChild(beacon); el.appendChild(lbl); el.appendChild(sub)
       el.addEventListener('click', () => onOpenPulseRoom(room.id))
-      const marker = new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(mapRef.current!)
+      const marker = new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).setOffset(room.spot ? [0, -34] : [0, 0]).addTo(mapRef.current!) // offset: don't cover the spot's own pin
       pulseMarkersRef.current.set(room.id, marker)
     })
   }, [pulseRooms, nights, anchorLat, anchorLng, mapReady])
@@ -3998,10 +4002,10 @@ export default function App() {
                   <div style={{ fontSize: 11, color: C.dim, marginBottom: 8, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1 }}>Active Pulse Rooms</div>
                   {pulseRooms.filter(r => Date.now() < r.expiresAt).map(room => (
                     <div key={room.id} onClick={() => { handleOpenPulseRoom(room.id); setScreen('map') }} style={{ padding: '12px 16px', borderRadius: 12, background: `${room.pulseColor}11`, border: `1px solid ${room.pulseColor}33`, marginBottom: 6, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <span style={{ fontSize: 16 }}>📡</span>
+                      <span style={{ fontSize: 16 }}>{room.spot ? '🔥' : '📡'}</span>
                       <div style={{ flex: 1 }}>
                         <div style={{ fontWeight: 700, fontSize: 13, color: room.pulseColor }}>{room.name}</div>
-                        <div style={{ fontSize: 11, color: C.dim }}>{room.memberIds.length} in room · {new Date(room.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                        <div style={{ fontSize: 11, color: C.dim }}>{roomStatus(room)}{!room.spot && ` · ${new Date(room.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}</div>
                       </div>
                       <span style={{ color: C.muted, fontSize: 16 }}>›</span>
                     </div>

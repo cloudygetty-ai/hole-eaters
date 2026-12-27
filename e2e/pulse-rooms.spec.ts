@@ -31,3 +31,29 @@ test('Pulse Rooms: a room one person starts is visible to others, and messages g
   await expect(host.page.getByText('right here')).toBeVisible()
   expect(backend.rpcCalls.some(c => c.name === 'join_pulse_room' && c.user === GUEST.id)).toBe(true)
 })
+
+test('Auto rooms: shows it is crowd-opened, never a head count, warns when the crowd leaves, and people can still start their own', async ({ browser }) => {
+  const backend = new FakeBackend()
+  backend.addProfile({ id: HOST.id, name: 'HostTest' })
+  const auto = (min: number) => new Date(Date.now() + min * 60_000).toISOString()
+  backend.insert('pulse_rooms', { name: 'Near Test Bar', color: '#B18A55', creator_id: null, creator_name: '', member_ids: [], expires_at: auto(14), spot_id: uid(90), lat: 40.7495, lng: -73.986 })
+
+  const { page, problems } = await openAs(browser, backend, HOST, { stubMap: true })
+  await page.getByRole('button', { name: 'Me', exact: true }).click()
+  await expect(page.getByText('Crowd’s here now')).toBeVisible()
+  await page.getByText('Near Test Bar').click()
+  await expect(page.getByText(/Opened by the crowd/)).toBeVisible()
+  await expect(page.getByText(/\d+ (in room|inside)/)).toHaveCount(0)
+  await page.getByPlaceholder('Message the room…').fill('who is at the bar')
+  await page.getByPlaceholder('Message the room…').press('Enter')
+  await expect(page.getByText('who is at the bar')).toBeVisible()
+
+  backend.t('pulse_rooms')[0].expires_at = auto(6) // not renewed
+  await expect(page.getByText(/Crowd’s moving on · .* left/)).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Close room' }).click()
+
+  await page.getByRole('button', { name: /Start Pulse Room/ }).click()
+  await page.getByRole('button', { name: '📡 Start Room' }).click()
+  await expect.poll(() => backend.t('pulse_rooms').map(r => r.name)).toContain("HostTest's Room")
+  expect(problems).toEqual([])
+})

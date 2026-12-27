@@ -91,6 +91,10 @@ begin
   exception when insufficient_privilege then perform pg_temp.check(true, 'only admins add nights'); end;
   perform pg_temp.as_admin_db();
 
+  -- ── Auto rooms ──
+  perform pg_temp.check(not has_function_privilege('authenticated', 'public.run_auto_rooms()', 'execute'), 'members cannot open auto rooms');
+  perform pg_temp.check(not has_function_privilege('authenticated', 'public.crowd_at(geography, text, interval)', 'execute'), 'members cannot count people at a place');
+
   -- ── Spam limits ──
   perform pg_temp.as_user(a);
   begin for n in 1..35 loop insert into messages(match_id, sender_id, content, enc) values (mab, a, '', '{"v":1,"sd":"x","iv":"x","ct":"x","k":{}}'); end loop;
