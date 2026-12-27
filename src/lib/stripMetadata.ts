@@ -12,7 +12,7 @@ export async function stripMetadata(file: File): Promise<File> {
     if (file.type.startsWith('video/')) return await scrubVideoLocation(file)
   } catch (e) {
     console.warn('[strip] could not clean file, refusing to upload it as-is', e)
-    throw new Error('metadata_strip_failed')
+    throw new Error('metadata_strip_failed', { cause: e })
   }
   return file
 }

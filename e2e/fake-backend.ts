@@ -87,6 +87,19 @@ export class FakeBackend {
       check_out_spot: (a, user) => { this.tables.spot_checkins = this.t('spot_checkins').filter(c => !(c.spot_id === a.p_spot && c.user_id === user)); return null },
       vote_spot: (a, user) => { this.insert('spot_votes', { spot_id: a.p_spot, user_id: user, active: a.p_active }); return null },
       report_spot: (a, user) => { this.insert('spot_reports', { spot_id: a.p_spot, user_id: user, reason: a.p_reason }); return null },
+      // Afterglow: the fake skips the 10-minute delay and geohash snapping (covered by SQL); it keeps authors hidden
+      glows_in_view: (a, user) => this.t('glows').filter(g => g.lat >= a.p_south && g.lat <= a.p_north && g.lng >= a.p_west && g.lng <= a.p_east)
+        .map(({ author_id, ...g }) => ({ strength: 1, note: '', ...g, mine: author_id === user,
+          resonated: this.t('glow_resonances').some(r => r.glow_id === g.id && r.user_id === user),
+          resonances: author_id === user ? this.t('glow_resonances').filter(r => r.glow_id === g.id).length : null })),
+      drop_glow: (a, user) => this.insert('glows', { author_id: user, lat: a.p_lat, lng: a.p_lng, mood: a.p_mood, note: a.p_note, hours: a.p_hours }).id,
+      resonate_glow: (a, user) => { this.insert('glow_resonances', { glow_id: a.p_glow, user_id: user }); return true },
+      reveal_to_glow: (a, user) => {
+        const g = this.t('glows').find(x => x.id === a.p_glow)
+        if (!g) return false
+        this.insert('glow_resonances', { glow_id: a.p_glow, user_id: user }); this.insert('likes', { from_user: user, to_user: g.author_id }); return true
+      },
+      remove_glow: (a, user) => { const n = this.t('glows').length; this.tables.glows = this.t('glows').filter(g => !(g.id === a.p_glow && g.author_id === user)); return this.t('glows').length < n },
       post_global_message: (a, user) => [this.insert('global_messages', { sender_id: a.p_ghost ? null : user, content: (a.p_ghost ? '👻 ' : '') + a.p_content })],
     }
   }
@@ -273,7 +286,7 @@ export class FakeBackend {
   }
 }
 
-function test(value: any, op: string, raw: string): boolean {
+function test(value: unknown, op: string, raw: string): boolean {
   const v = raw
   switch (op) {
     case 'eq': return String(value) === v

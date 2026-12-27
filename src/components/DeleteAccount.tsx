@@ -1,3 +1,4 @@
+import { useBackClose } from '../lib/backStack'
 import { useState } from 'react'
 import { deleteMyAccount } from '../lib/supabase'
 import type { PrivacyTheme } from './PrivacySettings'
@@ -6,6 +7,7 @@ import type { PrivacyTheme } from './PrivacySettings'
 export function DeleteAccountSheet({ theme: t, onDeleted, onCancel }: { theme: PrivacyTheme; onDeleted: () => void; onCancel: () => void }) {
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
+  useBackClose(() => { if (!busy) onCancel() })
   const [err, setErr] = useState('')
   const ready = typed.trim().toUpperCase() === 'DELETE' && !busy
 

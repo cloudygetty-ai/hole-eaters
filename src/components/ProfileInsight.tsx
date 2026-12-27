@@ -1,3 +1,4 @@
+import { useBackClose } from '../lib/backStack'
 import { useEffect, useState } from 'react'
 import { getProfileInsight, type ProfileInsight as Data, type Position } from '../lib/insights'
 import { optionLabel } from '../lib/profileDetails'
@@ -11,6 +12,7 @@ const GOLD = '#e0c08a'
 const ROWS: [Position, string][] = [['top', 'Top'], ['vers', 'Vers'], ['bottom', 'Bottom'], ['side', 'Side']]
 
 export function HowInsightsWorks({ theme: t, onClose }: { theme: ProfileInsightTheme; onClose: () => void }) {
+  useBackClose(onClose)
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="hiw-title" style={{ position: 'fixed', inset: 0, zIndex: 900, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
       <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)' }} onClick={onClose} />

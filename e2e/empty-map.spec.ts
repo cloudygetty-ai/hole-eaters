@@ -46,12 +46,15 @@ test('empty map: invite progress, ping me when someone shows up, and nights with
   // Folded by default in tests; unfold it
   await page.getByRole('button', { name: "It's early here. Show invite and nights" }).click({ timeout: 45_000 })
   const card = page.getByRole('region', { name: "It's early here" })
-  await expect(card.getByText("Invite 3 friends and we'll ping you when someone shows up.")).toBeVisible()
-  await expect(card.getByText('1 of 3 joined')).toBeVisible()
+  // Leads with the ping; StalePin hasn't been seen this week, so no "people near you" count
+  await expect(card.getByText("You're one of the first here.")).toBeVisible()
+  await expect(card.getByText("Nobody's out right now. Want a ping when someone shows up?")).toBeVisible()
+  await expect(card.getByText('1 of 3 friends joined')).toBeVisible()
 
   await card.getByRole('switch', { name: 'Ping me when someone shows up' }).click()
   await expect(card.getByRole('switch', { name: 'Ping me when someone shows up' })).toHaveAttribute('aria-checked', 'true')
-  await expect(card.getByText("We'll ping you once when someone shows up nearby.")).toBeVisible()
+  await expect(card.getByText("Nobody's out right now. We'll ping you once when someone shows up.")).toBeVisible()
+  await expect(card.getByText('Ping is on')).toBeVisible()
   const set = b.rpcCalls.find(c => c.name === 'set_map_watch')!
   expect(Math.abs(set.args.p_lat - HERE.lat)).toBeLessThan(0.01)
   expect(watches.has(ME.id)).toBe(true)

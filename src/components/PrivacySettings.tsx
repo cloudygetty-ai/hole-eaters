@@ -1,3 +1,5 @@
+import { useBackClose } from '../lib/backStack'
+import { NavButton } from './NavButton'
 import { useEffect, useState, type ReactNode } from 'react'
 import { emailAlertsAvailable, type Privacy } from '../lib/supabase'
 import { lockEnabled, setPin, clearPin } from '../lib/appLock'
@@ -25,6 +27,7 @@ export function PrivacySettings({ theme: t, privacy, notifyPreviews, ghost, bloc
   onClose: () => void
   onDeleted: () => void
 }) {
+  useBackClose(onClose)
   const [pinSheet, setPinSheet] = useState(false)
   const [deleteSheet, setDeleteSheet] = useState(false)
   const [blockedSheet, setBlockedSheet] = useState(false)
@@ -57,9 +60,9 @@ export function PrivacySettings({ theme: t, privacy, notifyPreviews, ghost, bloc
 
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 880, background: t.bg, display: 'flex', flexDirection: 'column' }}>
-      <header style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', borderBottom: `1px solid ${t.border}`, background: t.surface }}>
-        <button aria-label="Back" onClick={onClose} style={{ width: 40, height: 40, borderRadius: '50%', background: t.surf3, color: t.text, fontSize: 20 }}>‹</button>
-        <h1 style={{ flex: 1, textAlign: 'center', fontSize: 20, fontWeight: 800, color: t.text, marginRight: 40 }}>Privacy settings</h1>
+      <header style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 'calc(8px + env(safe-area-inset-top)) 16px 8px', borderBottom: `1px solid ${t.border}`, background: t.surface }}>
+        <NavButton kind="back" label="Back" onClick={onClose} />
+        <h1 style={{ flex: 1, textAlign: 'center', fontSize: 20, fontWeight: 800, color: t.text, marginRight: 44 }}>Privacy settings</h1>
       </header>
       <div style={{ flex: 1, overflowY: 'auto', padding: '18px 16px 40px' }}>
         <Section title="Visibility">
@@ -131,6 +134,7 @@ export function PrivacySettings({ theme: t, privacy, notifyPreviews, ghost, bloc
 }
 
 function PinSetup({ theme: t, onDone }: { theme: PrivacyTheme; onDone: () => void }) {
+  useBackClose(onDone)
   const [first, setFirst] = useState<string | null>(null)
   const [pin, setPinValue] = useState('')
   const [err, setErr] = useState('')

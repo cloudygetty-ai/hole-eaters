@@ -1,5 +1,7 @@
 // Nights at spots: the detail sheet (from the map or the empty-map card) and the list inside a spot's
 // sheet, where admins add and remove nights. Data and rules live in lib/nights.ts.
+import { useBackClose } from '../lib/backStack'
+import { NavButton } from './NavButton'
 import { useState } from 'react'
 import { SPOT_KINDS, type Spot } from '../lib/spots'
 import { addNight, nightWhen, removeNight, rsvpNight, type Night } from '../lib/nights'
@@ -55,6 +57,7 @@ const goingLabel = (n: Night) => n.going === 0 ? 'Be the first to say you’re g
 export function NightSheet({ night: n, theme: t, isAdmin, cb, onClose, onRemoved }: {
   night: Night; theme: SpotsTheme; isAdmin: boolean; cb: NightCallbacks; onClose: () => void; onRemoved: () => void
 }) {
+  useBackClose(onClose)
   const kind = SPOT_KINDS[n.spot_kind] ?? SPOT_KINDS.other
   const [err, setErr] = useState<string | null>(null)
   const remove = async () => {
@@ -71,7 +74,7 @@ export function NightSheet({ night: n, theme: t, isAdmin, cb, onClose, onRemoved
             <div style={{ fontWeight: 800, fontSize: 18, color: t.text, overflow: 'hidden', textOverflow: 'ellipsis' }}>{n.title}</div>
             <div style={{ fontSize: 12, color: t.muted }}>{kind.icon} {n.spot_name}</div>
           </div>
-          <button aria-label="Close" onClick={onClose} style={{ width: 34, height: 34, borderRadius: '50%', background: t.surf3, color: t.muted, fontSize: 16 }}>✕</button>
+          <NavButton kind="close" label="Close" onClick={onClose} />
         </div>
         <div style={{ display: 'flex', gap: 14, fontSize: 13, color: t.muted, marginBottom: 12 }}>
           <span style={{ color: nightWhen(n) === 'Live now' ? t.green : NIGHT, fontWeight: 700 }}>{nightWhen(n)}</span>

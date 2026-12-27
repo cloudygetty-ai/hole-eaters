@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test'
 // (e2e/fake-backend.ts). Run: pnpm test:e2e
 export default defineConfig({
   testDir: 'e2e',
-  timeout: 60_000,
+  timeout: 90_000, // multi-person tests run several software-rendered maps at once; 60s was marginal on CI
   expect: { timeout: 15_000 },
   fullyParallel: true,
   retries: process.env.CI ? 1 : 0,

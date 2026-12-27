@@ -1,3 +1,5 @@
+import { useBackClose } from '../lib/backStack'
+import { NavButton } from './NavButton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { uploadTooBig } from '../lib/uploadLimits'
 import {
@@ -50,6 +52,7 @@ function useFeed() {
 }
 
 function ReportSheet({ t, onPick, onClose }: { t: VideoTheme; onPick: (r: VideoReportReason) => void; onClose: () => void }) {
+  useBackClose(onClose)
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 950, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
       <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 480, background: t.surface, borderRadius: '20px 20px 0 0', padding: '20px 16px calc(20px + env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -123,6 +126,7 @@ const ATTESTATIONS = [
 ]
 
 function UploadSheet({ t, onClose, onPosted }: { t: VideoTheme; onClose: () => void; onPosted: () => void }) {
+  useBackClose(onClose)
   const [verification, setVerification] = useState<string | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [caption, setCaption] = useState('')
@@ -163,7 +167,7 @@ function UploadSheet({ t, onClose, onPosted }: { t: VideoTheme; onClose: () => v
         style={{ width: '100%', maxWidth: 480, maxHeight: '92dvh', overflowY: 'auto', background: t.surface, borderTop: `1px solid ${t.border2}`, borderRadius: '20px 20px 0 0', padding: '20px 16px calc(20px + env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ fontWeight: 800, fontSize: 18 }}>Post a video</div>
-          <button onClick={onClose} aria-label="Close" style={{ color: t.dim, fontSize: 22 }}>×</button>
+          <NavButton kind="close" label="Close" onClick={onClose} />
         </div>
 
         {verification && verification !== 'verified' && (

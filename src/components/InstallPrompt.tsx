@@ -1,3 +1,4 @@
+import { useBackClose } from '../lib/backStack'
 import { useEffect, useState } from 'react'
 import { onInAppNotification } from '../lib/push'
 
@@ -105,6 +106,7 @@ export function InstallPrompt({ theme: t, delayMs = 12000, open, onClose }: { th
   useEffect(() => { if (open && !isStandalone()) setVisible(true) }, [open])
 
   const close = (days: number) => { snooze(days); setVisible(false); onClose?.() }
+  useBackClose(() => close(3), visible)
   if (!visible) return null
 
   // The browser's prompt can only be shown once per event, so drop it whatever the answer.

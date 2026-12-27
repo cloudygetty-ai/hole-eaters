@@ -1,3 +1,4 @@
+import { useBackClose } from '../lib/backStack'
 import { useEffect, useState } from 'react'
 import { locationPlatform } from '../lib/goLive'
 
@@ -46,6 +47,7 @@ const STEPS: Record<ReturnType<typeof locationPlatform>, { title: string; steps:
 /** Slim banner shown while location is blocked; opens step-by-step help. */
 export function LocationBlockedBanner({ theme: t, status, onRetry }: { theme: LiveTheme; status: 'denied' | 'unavailable' | 'off'; onRetry: () => void }) {
   const [open, setOpen] = useState(false)
+  useBackClose(() => setOpen(false), open)
   const help = STEPS[locationPlatform()]
   return (
     <>
