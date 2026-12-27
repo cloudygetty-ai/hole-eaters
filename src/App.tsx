@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense, type ReactNode } from 'react'
 import type * as maplibregl from "maplibre-gl";
 import { SpotSheet, AddSpotSheet, SpotsReviewQueue, type SpotsTheme } from './components/Spots'
 import { GlowSheet, DropGlowSheet } from './components/Afterglow'
@@ -14,6 +14,7 @@ import { holdWakeLock, watchLocationPermission, LIVE_MAX_MS, LIVE_SYNC_MS, NORMA
 import { C as V, F as VF, T as VTYPE } from './styles/tokens'
 import { getSpots, requestVenues, shouldRequestVenues, type Spot } from './lib/spots'
 import { loadMapLib, type MapLib } from './lib/mapLib'
+import { streetViewEnabled } from './lib/mapillary'
 import { ArrowUp, ChevronDown, Video, VideoOff } from 'lucide-react'
 import { pushSupported, requestPushPermission, subscribeToPush, unsubscribeFromPush, isIosBrowserTab, notify, onInAppNotification } from './lib/push'
 import { supabase, savePushSubscription, deletePushSubscription, getLikesReceived, startConversation, isMutualMatch, signInAnon, signUpEmail, signInEmail, upgradeAnon, sendPasswordReset, logProfileView, getProfileViews, markMessagesRead, getUnreadCounts, upsertProfile, updateLocation, setOnline, getNearbyUsers, likeUser, getMatches, getMessages, subscribeToMessages, uploadMedia, getGlobalMessages, sendGlobalMessage, subscribeToGlobalChat, checkIsAdmin, getAdminStats, getAllProfiles, getReports, updateReportStatus, banUser, unbanUser, getBans, sendSignInLink, PROFILE_COLUMNS, getMyPrivate, savePrivacy, saveTimezone, getResponsiveness, getChatPrefs, type Privacy, ensureUserId, signChatMedia, blockUser, unblockUser, getBlockedIds, postGlobalMessage, getReviewSummary, getFlaggedReviews, moderateReview, type ReviewSummary, type FlaggedReview } from './lib/supabase'
@@ -60,6 +61,9 @@ import { VideoModeration } from './components/VideoModeration'
 import { AVAIL_DURATIONS, clearAvailable, durationLabel, liveStatus, setAvailable, timeLeft, type AvailMinutes } from './lib/availability'
 import { TrioInbox, TrioInviteSheet, type TrioTheme } from './components/Trios'
 import { getLastActivity, shortAgo, type LastActivity } from './lib/inbox'
+
+// Mapillary's viewer is ~1 MB; it loads only when someone opens street view
+const StreetViewPane = lazy(() => import('./components/StreetView'))
 
 // ─── Design Tokens ────────────────────────────────────────────────────────────
 const C = {
@@ -993,40 +997,22 @@ function Onboarding({ onComplete, onSignIn }: { onComplete: (p: Partial<Profile>
 // ─── FEATURE: PULSE ROOM ──────────────────────────────────────────────────────
 
 // ─── Street View Modal ────────────────────────────────────────────────────────
-function StreetViewModal({ lat, lng, onClose }: { lat: number; lng: number; onClose: () => void }) {
+// Opens only at a public spot or the point the viewer centered the map on, never at a member's location.
+interface StreetViewTarget { lat: number; lng: number; label: string }
+function StreetViewModal({ target, onClose }: { target: StreetViewTarget; onClose: () => void }) {
   useBackClose(onClose)
-  const apiKey = import.meta.env.VITE_GOOGLE_MAPS_KEY as string | undefined
-  const embedSrc = apiKey
-    ? `https://www.google.com/maps/embed/v1/streetview?key=${apiKey}&location=${lat},${lng}&heading=0&pitch=0&fov=90`
-    : null
-  const mapsUrl = `https://maps.google.com/maps?q=&layer=c&cbll=${lat},${lng}&cbp=12,0,0,0,0&z=17`
-
   return (
     <div style={{ position: 'absolute', inset: 0, zIndex: 200, background: C.bg, display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', background: C.surface, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
         <NavButton kind="back" label="Close street view" onClick={onClose} />
-        <span style={{ fontWeight: 700, fontSize: 15 }}>📷 Street View</span>
-        <a href={mapsUrl} target="_blank" rel="noopener noreferrer" style={{ marginLeft: 'auto', fontSize: 12, color: C.accent, textDecoration: 'none', background: `${C.accent}22`, padding: '5px 10px', borderRadius: 8, border: `1px solid ${C.accent}44` }}>
-          Open in Maps ↗
-        </a>
-      </div>
-      {embedSrc ? (
-        <iframe src={embedSrc} style={{ flex: 1, border: 'none' }} allowFullScreen title="Street View" />
-      ) : (
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 20, padding: 32 }}>
-          <div style={{ fontSize: 48 }}>📷</div>
-          <div style={{ color: C.text, fontWeight: 700, fontSize: 17 }}>Street View</div>
-          <div style={{ color: C.dim, fontSize: 13, textAlign: 'center', lineHeight: 1.6 }}>
-            {lat.toFixed(5)}, {lng.toFixed(5)}
-          </div>
-          <a href={mapsUrl} target="_blank" rel="noopener noreferrer" style={{ background: C.accent, color: '#fff', padding: '12px 24px', borderRadius: 12, fontWeight: 700, fontSize: 14, textDecoration: 'none' }}>
-            🗺️ Open Google Street View
-          </a>
-          <div style={{ color: C.dim, fontSize: 11, textAlign: 'center' }}>
-            Set VITE_GOOGLE_MAPS_KEY to embed inline
-          </div>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 700, fontSize: 15 }}>📷 Street view</div>
+          <div style={{ fontSize: 11, color: C.dim, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{target.label}</div>
         </div>
-      )}
+      </div>
+      <Suspense fallback={<div role="status" style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.dim, fontSize: 13 }}>Loading street view…</div>}>
+        <StreetViewPane lat={target.lat} lng={target.lng} theme={{ text: C.text, dim: C.dim, accent: C.accent }} />
+      </Suspense>
     </div>
   )
 }
@@ -1436,6 +1422,14 @@ function setBuildings3d(map: maplibregl.Map, on: boolean) {
   if (map.getLayer('building')) map.setLayoutProperty('building', 'visibility', on ? 'none' : 'visible')
 }
 
+function StreetViewSpotButton({ onOpen }: { onOpen: () => void }) {
+  return (
+    <button onClick={onOpen} style={{ width: '100%', marginTop: 10, padding: '11px 8px', borderRadius: 12, fontWeight: 700, fontSize: 13, background: C.surf3, border: `1px solid ${C.border2}`, color: C.text }}>
+      📷 Street view
+    </button>
+  )
+}
+
 function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost, onOpenPulseRoom, pulseRooms, onCreatePulseRoom, gpsCoords, isPremium, nights = [], onOpenNight, emptyOverlay, spotExtra }: {
   myProfile: Partial<Profile>; nearby: (Profile & { isSeed?: boolean })[]; myPos: { x: number; y: number };
   onMovePin: (p: { x: number; y: number }) => void; onSelectUser: (u: Profile & { isSeed?: boolean }) => void;
@@ -1479,7 +1473,7 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
   // Read by the init effect so a map rebuilt mid-session keeps the current view
   const streetModeRef = useRef(false)
   streetModeRef.current = streetMode
-  const [showStreetView, setShowStreetView] = useState(false)
+  const [streetViewAt, setStreetViewAt] = useState<StreetViewTarget | null>(null)
 
   const onlineCount = nearby.filter(u => u.online).length
   const baseLat = gpsCoords?.lat ?? 40.7484
@@ -1670,6 +1664,13 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
     if (v) setSpots([])
     return !v
   })
+  // Street view goes where the map is pointed, so the viewer chooses the place; GPS only before the map loads
+  const openStreetViewHere = () => {
+    const c = mapRef.current?.getCenter()
+    const at = c ? { lat: c.lat, lng: c.lng } : gpsCoords
+    if (!at) { showError('Move the map to a place first'); return }
+    setStreetViewAt({ ...at, label: 'Center of the map' })
+  }
   const confirmSpotPin = () => {
     const c = mapRef.current?.getCenter()
     setPickingSpot(false)
@@ -1875,14 +1876,16 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
         >
           {streetMode ? '🗺️' : '🏙️'}<span style={{ display: 'block', fontSize: 9, fontWeight: 700, marginTop: 3, letterSpacing: 0.3, opacity: 0.85 }}>{streetMode ? 'Map' : '3D'}</span>
         </button>
-        <button
-          onClick={() => isPremium ? setShowStreetView(true) : showError('Street View is a premium feature 🔒')}
-          title="Google Street View"
-          aria-label="Google Street View"
-          style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(10px)', border: `1px solid ${isPremium ? C.blue : C.border2}`, borderRadius: 10, padding: '6px 10px', fontSize: 16, color: isPremium ? '#fff' : C.dim, lineHeight: 1 }}
-        >
-          📷<span style={{ display: 'block', fontSize: 9, fontWeight: 700, marginTop: 3, letterSpacing: 0.3, opacity: 0.85 }}>Street</span>
-        </button>
+        {streetViewEnabled && (
+          <button
+            onClick={() => isPremium ? openStreetViewHere() : showError('Street View is a premium feature 🔒')}
+            title="Street view of the map's center"
+            aria-label="Street view"
+            style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(10px)', border: `1px solid ${isPremium ? C.blue : C.border2}`, borderRadius: 10, padding: '6px 10px', fontSize: 16, color: isPremium ? '#fff' : C.dim, lineHeight: 1 }}
+          >
+            📷<span style={{ display: 'block', fontSize: 9, fontWeight: 700, marginTop: 3, letterSpacing: 0.3, opacity: 0.85 }}>Street</span>
+          </button>
+        )}
         <button
           onClick={toggleSpots}
           title={showSpots ? 'Hide cruising spots' : 'Show cruising spots'}
@@ -1957,7 +1960,8 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
           </div>
         </>
       )}
-      {openSpot && <SpotSheet key={openSpot.id} spot={openSpot} theme={ST} onClose={() => setOpenSpot(null)} onChanged={loadSpots} extra={spotExtra?.(openSpot, () => setOpenSpot(null))} />}
+      {openSpot && <SpotSheet key={openSpot.id} spot={openSpot} theme={ST} onClose={() => setOpenSpot(null)} onChanged={loadSpots}
+        extra={<>{streetViewEnabled && <StreetViewSpotButton onOpen={() => { setOpenSpot(null); setStreetViewAt({ lat: openSpot.lat, lng: openSpot.lng, label: openSpot.name }) }} />}{spotExtra?.(openSpot, () => setOpenSpot(null))}</>} />}
       {openGlow && <GlowSheet key={openGlow.id} glow={openGlow} theme={ST} onClose={() => setOpenGlow(null)} onChanged={reloadGlows} />}
       {dropGlowAt && <DropGlowSheet at={dropGlowAt} theme={ST} onClose={() => setDropGlowAt(null)}
         onDropped={() => { setDropGlowAt(null); showError(`🕯️ Glow left. Others will see it in a few minutes.`); reloadGlows() }} />}
@@ -1965,9 +1969,7 @@ function MapScreen({ myProfile, nearby, myPos, onMovePin, onSelectUser, isGhost,
         onAdded={() => { setAddSpotAt(null); showError('📍 Spot sent for review — only you can see it for now'); loadSpots() }} />}
 
       {/* Street View modal */}
-      {showStreetView && gpsCoords && (
-        <StreetViewModal lat={gpsCoords.lat} lng={gpsCoords.lng} onClose={() => setShowStreetView(false)} />
-      )}
+      {streetViewAt && <StreetViewModal target={streetViewAt} onClose={() => setStreetViewAt(null)} />}
     </div>
   )
 }
