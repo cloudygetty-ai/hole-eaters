@@ -28,6 +28,14 @@
     {
       "source": "/safety",
       "destination": "/safety.html"
+    },
+    {
+      "source": "/faq",
+      "destination": "/faq.html"
+    },
+    {
+      "source": "/philly",
+      "destination": "/philly.html"
     }
   ],
   "redirects": [
