@@ -105,3 +105,18 @@ test('new member is asked for alerts a few seconds after joining, even with loca
   await expect(page.getByText('Get pinged when someone near you is out')).toBeVisible({ timeout: 12_000 })
   await expect(page.getByRole('button', { name: 'Turn on alerts' })).toBeVisible()
 })
+
+test('guest profile: the save-your-account banner comes back a few days after "Not now" instead of never', async ({ browser }) => {
+  const backend = new FakeBackend()
+  const GUEST = { id: uid(13) } // no email = guest session
+  backend.addProfile({ id: GUEST.id, name: 'GuestSaver' })
+  const { page, problems } = await openAs(browser, backend, GUEST)
+  await expect(page.getByText('Save your account')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(/lives only in this browser/)).toBeVisible()
+  await page.getByRole('button', { name: 'Not now' }).click()
+  await expect(page.getByText('Save your account')).toHaveCount(0)
+  const until = Number(await page.evaluate(() => localStorage.getItem('he_upgrade_snoozed_until')))
+  expect(until - Date.now()).toBeGreaterThan(2.5 * 24 * 3600 * 1000)
+  expect(until - Date.now()).toBeLessThan(3.5 * 24 * 3600 * 1000)
+  expect(problems).toEqual([])
+})

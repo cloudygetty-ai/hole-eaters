@@ -379,6 +379,13 @@ export async function submitReport(reporterId: string, reportedId: string, reaso
   return supabase.from('reports').insert({ reporter_id: reporterId, reported_id: reportedId, reason, details: details || null })
 }
 
+/** Report a post whose author is hidden (an Afterglow glow or a ghost post). The server finds the author;
+ *  false means there's nothing to report (faded, removed, your own, or someone you blocked). */
+export async function reportAnonPost(kind: 'glow' | 'ghost_post', postId: string, reason: ReportReason, details?: string) {
+  const { data, error } = await supabase.rpc('report_anon_post', { p_kind: kind, p_post: postId, p_reason: reason, p_details: details || null })
+  return { ok: data === true, error }
+}
+
 export async function getReports(status?: ReportStatus) {
   let q = supabase.from('reports').select(`
     *,

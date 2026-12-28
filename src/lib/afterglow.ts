@@ -59,4 +59,9 @@ export async function revealToGlow(id: string) {
   const { data, error } = await supabase.rpc('reveal_to_glow', { p_glow: id })
   return { ok: data === true, error: msg(error) }
 }
+/** Hide a glow for me only; false when it faded or isn't reachable */
+export async function hideGlow(id: string) {
+  const { data, error } = await supabase.rpc('hide_glow', { p_glow: id })
+  return { ok: data === true, error: msg(error) }
+}
 export async function removeGlow(id: string) { return msg((await supabase.rpc('remove_glow', { p_glow: id })).error) }

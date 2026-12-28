@@ -1,7 +1,7 @@
 import { useBackClose } from '../lib/backStack'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { submitReport, getProfileCards, type Profile, type ReportReason } from '../lib/supabase'
+import { submitReport, reportAnonPost, getProfileCards, type Profile, type ReportReason } from '../lib/supabase'
 import { MediaImg } from './Media'
 
 // Report, Block and Unblock, shared by profiles, 1:1 chats, The Buffet and Pulse Rooms.
@@ -39,17 +39,25 @@ const RED = '#ef4444'
 const STACK = { display: 'flex', flexDirection: 'column', gap: 10 } as const
 
 /** Reason + details + Submit. With `onBlock`, also offers Block, before or after the report goes. */
-export function ReportForm({ theme: t, myId, target, context, hint, onBlock }: {
+export function ReportForm({ theme: t, myId, target, context, hint, onBlock, submit, sentNote, firstReason = 'fake_profile' }: {
   theme: SafetyTheme; myId: string; target: SafetyTarget; context?: string; hint?: string; onBlock?: () => void
+  /** Replaces the usual reports insert, for posts whose author is hidden. Return an error message, or null when sent. */
+  submit?: (reason: ReportReason, details: string | undefined) => Promise<string | null>
+  sentNote?: string; firstReason?: ReportReason
 }) {
-  const [reason, setReason] = useState<ReportReason>('fake_profile')
+  const [reason, setReason] = useState<ReportReason>(firstReason)
+  const [failNote, setFailNote] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle')
   const [blocked, setBlocked] = useState(false)
 
   const send = async () => {
     if (!myId || state === 'sending') return
-    setState('sending')
+    setState('sending'); setFailNote(null)
+    if (submit) {
+      const err = await submit(reason, reportDetails(context, text))
+      setFailNote(err); setState(err ? 'failed' : 'sent'); return
+    }
     const { error } = await submitReport(myId, target.id, reason, reportDetails(context, text))
     if (error) console.error('[report] save failed', error)
     setState(error ? 'failed' : 'sent')
@@ -66,7 +74,7 @@ export function ReportForm({ theme: t, myId, target, context, hint, onBlock }: {
       <div role="status" style={{ textAlign: 'center', padding: '20px 0' }}>
         <div style={{ fontSize: 36, marginBottom: 8 }}>✅</div>
         <p style={{ fontWeight: 700, color: t.text }}>Report submitted</p>
-        <p style={{ fontSize: 13, color: t.muted, marginTop: 4 }}>Only you and our moderators can see it. {target.name} isn't told.</p>
+        <p style={{ fontSize: 13, color: t.muted, marginTop: 4 }}>{sentNote ?? `Only you and our moderators can see it. ${target.name} isn't told.`}</p>
       </div>
       {blockButton}
     </div>
@@ -81,7 +89,7 @@ export function ReportForm({ theme: t, myId, target, context, hint, onBlock }: {
       </select>
       {hint && <div style={{ fontSize: 12, color: t.dim, lineHeight: 1.45 }}>{hint}</div>}
       <textarea value={text} onChange={e => setText(e.target.value)} placeholder="Additional details (optional)" aria-label="Additional details" rows={3} maxLength={1500} style={{ ...field, resize: 'none' }} />
-      {state === 'failed' && <div role="alert" style={{ fontSize: 13, color: RED }}>Your report didn't send. Check your connection and try again.</div>}
+      {state === 'failed' && <div role="alert" style={{ fontSize: 13, color: RED }}>{failNote ?? "Your report didn't send. Check your connection and try again."}</div>}
       <button onClick={send} disabled={state === 'sending'} style={{ ...btn('rgba(239,68,68,0.15)', 'rgba(239,68,68,0.4)', RED), opacity: state === 'sending' ? 0.6 : 1 }}>
         {state === 'sending' ? 'Sending…' : 'Submit Report'}
       </button>
@@ -126,6 +134,50 @@ export function SafetySheet({ theme: t, myId, target, context, hint, onBlock, on
             <button onClick={block} style={{ ...btn(RED, RED, '#fff'), flex: 1, fontWeight: 800 }}>Block</button>
           </div>
         </>}
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+/** Report or hide a post whose author is hidden: an Afterglow glow or a ghost post in The Buffet.
+ *  Block isn't offered because nobody, including you, can see who wrote it. */
+export function AnonPostSheet({ theme: t, myId, kind, postId, label, quote, onHide, onReported, onClose }: {
+  theme: SafetyTheme; myId: string; kind: 'glow' | 'ghost_post'; postId: string
+  /** "this glow", "this ghost post" */
+  label: string; quote: string
+  onHide: () => Promise<string | null> | string | null; onReported: () => void; onClose: () => void
+}) {
+  useBackClose(onClose)
+  const [step, setStep] = useState<'menu' | 'report'>('menu')
+  const [hideNote, setHideNote] = useState<string | null>(null)
+  const gone = kind === 'glow' ? "This glow has faded, or it's one you can't report." : "This post is gone, or it's one you can't report."
+  const hide = async () => { const err = await onHide(); if (err) setHideNote(err); else onClose() }
+  const submit = async (reason: ReportReason, details: string | undefined) => {
+    const r = await reportAnonPost(kind, postId, reason, details)
+    if (r.error) { console.error('[report] anon post', r.error); return "Your report didn't send. Check your connection and try again." }
+    if (!r.ok) return gone
+    onReported(); return null
+  }
+  const title = label.charAt(0).toUpperCase() + label.slice(1)
+  return createPortal(
+    <div role="dialog" aria-label={`Report or hide ${label}`} style={{ position: 'fixed', inset: 0, zIndex: 950, background: 'rgba(0,0,0,.7)', display: 'flex', alignItems: 'flex-end' }} onClick={onClose}>
+      <div onClick={e => e.stopPropagation()} style={{ width: '100%', background: t.surface, borderRadius: '22px 22px 0 0', padding: '20px 20px calc(24px + env(safe-area-inset-bottom))', ...(step === 'report' ? { maxHeight: '85vh', overflowY: 'auto' } : {}) }}>
+        {step === 'menu' && <div style={STACK}>
+          <div style={{ fontWeight: 800, fontSize: 18, color: t.text }}>{title}</div>
+          {quote && <div style={{ fontSize: 14, color: t.muted, overflowWrap: 'anywhere', marginBottom: 4 }}>“{quote}”</div>}
+          <button onClick={() => setStep('report')} style={btn('rgba(239,68,68,0.12)', 'rgba(239,68,68,0.35)', RED)}>🚩 Report {label}</button>
+          <button onClick={hide} style={btn(t.surf3, t.border2, t.text)}>🙈 Hide {label}</button>
+          {hideNote && <div role="alert" style={{ fontSize: 13, color: RED }}>{hideNote}</div>}
+          <button onClick={onClose} style={{ padding: 12, color: t.dim, fontWeight: 700, fontSize: 14 }}>Cancel</button>
+        </div>}
+        {step === 'report' && <div style={STACK}>
+          <div style={{ fontWeight: 800, fontSize: 18, color: t.text, marginBottom: 4 }}>Report {label}</div>
+          <ReportForm theme={t} myId={myId} target={{ id: postId, name: label }} firstReason="harassment" submit={submit}
+            hint="Whoever wrote it stays anonymous to you, but our moderators can see who it was. Three reports take it down for everyone."
+            sentNote={`Only our moderators see reports. You won't see ${label} again.`} />
+          <button onClick={onClose} style={{ padding: 12, color: t.dim, fontWeight: 700, fontSize: 14 }}>Done</button>
+        </div>}
       </div>
     </div>,
     document.body,
