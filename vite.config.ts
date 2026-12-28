@@ -87,6 +87,8 @@ export default defineConfig({
         terms: path.resolve(__dirname, 'terms.html'),
         usc2257: path.resolve(__dirname, '2257.html'),
         safety: path.resolve(__dirname, 'safety.html'),
+        faq: path.resolve(__dirname, 'faq.html'),
+        philly: path.resolve(__dirname, 'philly.html'),
       },
     },
   },
