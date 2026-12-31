@@ -1,8 +1,10 @@
 import './holiday.css'
 
-// Christmas season: Dec 1 – Jan 6 in the visitor's local time. Turns itself off after.
+// Christmas Dec 1–26, New Year's Dec 27 – Jan 6, in the visitor's local time. Turns itself off after.
 // Preview any time with ?holiday=on, turn off with ?holiday=off (remembered on this device).
 const KEY = 'he-holiday'
+
+const isNewYear = (now = new Date()) => now.getMonth() === 0 ? now.getDate() <= 6 : now.getMonth() === 11 && now.getDate() >= 27
 
 export function holidayActive(now = new Date()): boolean {
   try {
@@ -12,9 +14,7 @@ export function holidayActive(now = new Date()): boolean {
     if (pref === 'on') return true
     if (pref === 'off') return false
   } catch { /* storage blocked: fall back to the calendar */ }
-  const m = now.getMonth()
-  const d = now.getDate()
-  return m === 11 || (m === 0 && d <= 6)
+  return now.getMonth() === 11 || isNewYear(now)
 }
 
 function addSnow(fadeAfterMs?: number) {
@@ -65,13 +65,41 @@ const TREE_SVG = `<svg viewBox="0 0 120 170" xmlns="http://www.w3.org/2000/svg" 
   <rect x="38" y="148" width="16" height="11" rx="1.5" fill="#E0C08A"/><rect x="44.5" y="148" width="3" height="11" fill="#B22B44"/>
 </svg>`
 
-function addTree() {
+// Original mirror ball in the same palette: hangs from the string of lights, facets twinkle.
+const BALL_SVG = `<svg viewBox="0 0 120 170" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Disco ball">
+  <defs>
+    <radialGradient id="ny-ball" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#FFF4D6"/><stop offset=".45" stop-color="#E0C08A"/><stop offset="1" stop-color="#5A3A22"/></radialGradient>
+    <clipPath id="ny-clip"><circle cx="60" cy="112" r="44"/></clipPath>
+  </defs>
+  <path d="M60 0 V62" stroke="#B18A55" stroke-width="1.5"/>
+  <rect x="53" y="60" width="14" height="10" rx="2" fill="#B18A55"/>
+  <circle cx="60" cy="112" r="44" fill="url(#ny-ball)"/>
+  <g clip-path="url(#ny-clip)">
+    <g class="ny-facets">
+      <path d="M36 84h11v10H36z" fill="#FFF9EA"/><path d="M62 80h11v10H62z" fill="#D94A63"/><path d="M24 104h11v11H24z" fill="#EFE6DA"/>
+      <path d="M50 101h12v11H50z" fill="#FFF9EA"/><path d="M80 98h11v11H80z" fill="#FFF4D6"/><path d="M38 124h11v10H38z" fill="#D94A63"/>
+      <path d="M66 122h12v11H66z" fill="#EFE6DA"/><path d="M52 140h11v10H52z" fill="#FFF4D6"/><path d="M88 118h11v10H88z" fill="#D94A63"/>
+    </g>
+    <g fill="none" stroke="#2A1710" stroke-width="1.2" opacity=".6">
+      <path d="M16 79Q60 89 104 79M16 91Q60 102 104 91M16 104Q60 116 104 104M16 118Q60 130 104 118M16 131Q60 142 104 131M16 143Q60 153 104 143"/>
+      <path d="M60 68V156"/><ellipse cx="60" cy="112" rx="13" ry="44"/><ellipse cx="60" cy="112" rx="26" ry="44"/><ellipse cx="60" cy="112" rx="37" ry="44"/>
+    </g>
+  </g>
+  <path class="ny-glint" d="M42 80 L45 91 L56 94 L45 97 L42 108 L39 97 L28 94 L39 91 Z" fill="#FFFDF5"/>
+</svg>`
+
+function addOrnament(newYear: boolean) {
   const gate = document.querySelector('.gate')
   if (!gate || gate.querySelector('.xmas-tree')) return
-  const tree = document.createElement('div')
-  tree.className = 'xmas-tree'
-  tree.innerHTML = TREE_SVG
-  gate.appendChild(tree)
+  const ornament = document.createElement('div')
+  ornament.className = newYear ? 'xmas-tree ny-ball' : 'xmas-tree'
+  ornament.innerHTML = newYear ? BALL_SVG : TREE_SVG
+  gate.appendChild(ornament)
+}
+
+function greetingText(now = new Date()): string {
+  if (!isNewYear(now)) return 'Happy Hole-idays'
+  return `Happy New Rear ${now.getFullYear() + (now.getMonth() === 11 ? 1 : 0)}`
 }
 
 function addGreeting() {
@@ -80,16 +108,18 @@ function addGreeting() {
   const p = document.createElement('p')
   p.className = 'xmas-greeting reveal'
   p.style.setProperty('--d', '1')
-  p.textContent = 'Happy Hole-idays'
+  p.textContent = greetingText()
   title.before(p)
 }
 
 export function initHoliday(where: 'landing' | 'app') {
   if (!holidayActive()) return
+  const newYear = isNewYear()
   document.documentElement.classList.add('is-holiday')
+  document.documentElement.classList.toggle('is-newyear', newYear)
   const run = () => {
     addLights()
-    if (where === 'landing') { addSnow(); addGreeting(); addTree() }
+    if (where === 'landing') { addSnow(); addGreeting(); addOrnament(newYear) }
     else addSnow(20000)
   }
   if (document.body) run()
