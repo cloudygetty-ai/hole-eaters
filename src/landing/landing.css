@@ -246,6 +246,13 @@ h1 em, h2 em { font-style: italic; font-weight: 500; color: var(--ember-lift); }
 .gate__anon { gap: 10px; }
 .gate__anon svg { width: 18px; height: 18px; fill: currentColor; }
 
+/* Tagged visits (boot.js → html.from-promo) get one choice; "Have an account?" brings the form back */
+.gate__have { display: none; width: 100%; min-height: 44px; margin: 6px 0 0; background: none; border: 0; cursor: pointer;
+  color: var(--smoke); font: inherit; font-size: 0.875rem; }
+.gate__have b { color: var(--brass-lift); font-weight: 700; }
+.from-promo .gate__have { display: block; }
+.from-promo .gate__or, .from-promo .gate__form { display: none; }
+
 .gate__about {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px;
   margin: 10px 0 0; text-decoration: none; color: var(--ivory);

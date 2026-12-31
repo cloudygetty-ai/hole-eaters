@@ -19,7 +19,7 @@ import { pushSupported, requestPushPermission, subscribeToPush, unsubscribeFromP
 import { supabase, savePushSubscription, deletePushSubscription, getLikesReceived, startConversation, isMutualMatch, signInAnon, signUpEmail, signInEmail, upgradeAnon, sendPasswordReset, logProfileView, getProfileViews, markMessagesRead, getUnreadCounts, upsertProfile, updateLocation, setOnline, getNearbyUsers, likeUser, getMatches, getMessages, subscribeToMessages, uploadMedia, getGlobalMessages, sendGlobalMessage, subscribeToGlobalChat, checkIsAdmin, getAdminStats, getAllProfiles, getReports, updateReportStatus, banUser, unbanUser, getBans, sendSignInLink, PROFILE_COLUMNS, getMyPrivate, savePrivacy, saveTimezone, getResponsiveness, getChatPrefs, type Privacy, ensureUserId, signChatMedia, blockUser, unblockUser, getBlockedIds, postGlobalMessage, getReviewSummary, getFlaggedReviews, moderateReview, type ReviewSummary, type FlaggedReview } from './lib/supabase'
 import type { Profile, Match, Message, Report, Ban, ReportStatus, GlobalMessage } from './lib/supabase'
 import { claimStoredReferral, claimSignupSource } from './lib/referrals'
-import { logPromoVisit } from './lib/promo'
+import { logPromoVisit, logPromoStep } from './lib/promo'
 import { PromoStats } from './components/PromoStats'
 import { presenceLabel } from './lib/presenceLabel'
 import { registerWebPush, startPresence, unregisterWebPush, useOnlineIds } from './lib/citadel'
@@ -969,7 +969,7 @@ function Onboarding({ onComplete, onSignIn }: { onComplete: (p: Partial<Profile>
             <p style={{ fontSize: 13, color: V.smoke, lineHeight: 1.55, margin: '16px 0 22px' }}>
               Hole Eaters is for everyone 18 and over. By continuing you confirm you&rsquo;re 18+ and agree to our <a href="/terms" target="_blank" rel="noopener" style={{ color: V.brassUp }}>Terms</a> and <a href="/privacy" target="_blank" rel="noopener" style={{ color: V.brassUp }}>Privacy Policy</a>.
             </p>
-            <button className="he-ob-btn he-ob-btn--ember" disabled={!identityValid} onClick={() => identityValid && setStep(1)}>I&rsquo;m 18+ — let me in</button>
+            <button className="he-ob-btn he-ob-btn--ember" disabled={!identityValid} onClick={() => { if (!identityValid) return; logPromoStep('named'); setStep(1) }}>I&rsquo;m 18+ — let me in</button>
             <button className="he-ob-link" onClick={onSignIn}>Already have an account? <b>Sign in</b></button>
           </div>
         ) : (

@@ -69,13 +69,16 @@
           </div>
 
           <div class="gate__frame reveal" style="--d: 2">
-          <!-- Ad traffic is new traffic: the no-email path is the primary action, accounts come second. -->
-          <button type="button" class="btn btn--ember btn--block gate__anon" id="gate-anon">
+          <!-- Ad and poster traffic is new traffic: the no-email path is the primary action, accounts come second.
+               A plain link so it works the instant it's tapped, even before landing.ts loads. /app's own
+               onboarding (name + age, then location) creates the guest account, so nothing waits on the network here. -->
+          <a href="/app" class="btn btn--ember btn--block gate__anon" id="gate-anon">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a8 8 0 0 0-8 8v12l2.7-2 2.6 2 2.7-2 2.7 2 2.6-2 2.7 2V10a8 8 0 0 0-8-8Zm-3 7.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Zm6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Z"/></svg>
             Open the map &mdash; no email
-          </button>
+          </a>
           <p class="gate__anon-sub">No account needed. Look around first.</p>
-          <p class="gate__msg" id="gate-anon-msg" role="status" aria-live="polite" hidden></p>
+          <!-- Tagged visits (posters, QR cards, ads; boot.js sets .from-promo) see one choice; members open the form here. -->
+          <button type="button" class="gate__have" id="gate-have">Have an account? <b>Log in</b></button>
 
           <div class="gate__or"><span>or use your account</span></div>
 
