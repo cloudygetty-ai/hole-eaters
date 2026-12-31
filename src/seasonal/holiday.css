@@ -1,4 +1,4 @@
-/* Christmas season layer. Only applies while <html> has .is-holiday. */
+/* Christmas and New Year's layer. Only applies while <html> has .is-holiday. */
 .is-holiday {
   --pine:      #1E4D3A;
   --pine-lift: #3F8F68;
@@ -94,8 +94,24 @@
 @keyframes xmas-tree-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @keyframes xmas-star { from { transform: scale(.92); opacity: .85; } to { transform: scale(1.08); opacity: 1; } }
 
+/* ---- New Year's: gold confetti for snow, champagne for pine, mirror ball for the tree ---- */
+.is-newyear { --pine: #4A3218; --pine-lift: #E0C08A; --frost: rgba(224, 192, 138, 0.9); }
+.is-newyear .xmas-snow { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Crect x='24' y='30' width='3' height='7' fill='%23E0C08A' transform='rotate(25 24 30)'/%3E%3Crect x='140' y='88' width='3' height='6' fill='%23EFE6DA' transform='rotate(-40 140 88)'/%3E%3Crect x='88' y='160' width='3' height='7' fill='%23D94A63' transform='rotate(70 88 160)'/%3E%3C/svg%3E"); background-size: 180px 180px; animation: ny-fall-a 11s linear infinite; }
+.is-newyear .xmas-snow::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Crect x='60' y='50' width='4' height='8' fill='%23E0C08A' transform='rotate(-20 60 50)'/%3E%3Crect x='210' y='170' width='4' height='8' fill='%23D94A63' transform='rotate(50 210 170)'/%3E%3Crect x='130' y='226' width='3' height='8' fill='%23EFE6DA' transform='rotate(15 130 226)'/%3E%3C/svg%3E"); background-size: 260px 260px; animation: ny-fall-b 13s linear infinite; }
+.is-newyear .xmas-snow::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Crect x='110' y='80' width='5' height='10' fill='%23E0C08A' transform='rotate(35 110 80)'/%3E%3Crect x='300' y='290' width='5' height='10' fill='%23EFE6DA' transform='rotate(-60 300 290)'/%3E%3C/svg%3E"); background-size: 360px 360px; filter: none; animation: ny-fall-c 15s linear infinite; }
+@keyframes ny-fall-a { to { background-position: 0 360px; } }
+@keyframes ny-fall-b { to { background-position: 260px 520px; } }
+@keyframes ny-fall-c { to { background-position: -360px 720px; } }
+.is-newyear .xmas-greeting::before, .is-newyear .xmas-greeting::after { content: ' \2726 '; }
+.ny-ball { top: env(safe-area-inset-top); filter: drop-shadow(0 0 18px rgba(224, 192, 138, 0.4)); }
+.ny-facets path { animation: xmas-twinkle 1.6s ease-in-out infinite alternate; }
+.ny-facets path:nth-child(3n) { animation-delay: .5s; }
+.ny-facets path:nth-child(3n+1) { animation-delay: 1s; }
+.ny-glint { transform-origin: 42px 94px; animation: xmas-star 1.8s ease-in-out infinite alternate; }
+
 @media (prefers-reduced-motion: reduce) {
   .xmas-tree, .xmas-tree .xt-star, .xmas-tree .xt-baubles circle { animation: none; }
-  .xmas-snow, .xmas-snow::before, .xmas-snow::after, .xmas-lights { animation: none; }
+  .ny-facets path, .ny-glint, .xmas-lights { animation: none; }
+  .is-holiday .xmas-snow, .is-holiday .xmas-snow::before, .is-holiday .xmas-snow::after { animation: none; }
   .xmas-snow { opacity: 0.35; }
 }
