@@ -26,7 +26,7 @@ import { registerWebPush, startPresence, unregisterWebPush, useOnlineIds } from 
 import { InviteBanner } from './components/InviteBanner'
 import { PerkChips, SPOTLIGHT_GOLD } from './components/PerkChips'
 import { useInvitePerks, useInviteRewardNotice } from './lib/useInvitePerks'
-import type { User } from '@supabase/supabase-js'
+import type { Session, User } from '@supabase/supabase-js'
 import { CoverBanner } from './components/CoverBanner'
 import { ReviewsPanel, ReviewBadge, MyReviewsCard, type ReviewsTheme } from './components/Reviews'
 import { sendSecure, uploadSecureFile, viewMessage, fileUrl, NoKeysError, type ChatView } from './lib/secureChat'
@@ -3094,6 +3094,10 @@ const LAUNCHED_AS_GHOST = takeLaunchFlag('ghost')
 export default function App() {
   useEffect(() => { logPromoVisit() }, []) // ?src= links that skip the landing (signed-in visitors)
   const [user, setUser] = useState<User | null>(null)
+  // True once the realtime socket carries this user's token. Channels joined before that run as the
+  // public role: Postgres refuses their filters (likes.to_user) and drops every row RLS hides, so
+  // like and message alerts stayed silent for the whole visit (Supabase logs, Dec 30).
+  const [realtimeAuthed, setRealtimeAuthed] = useState(false)
   // Boot gate: splash stays up until auth + first profile lookup settle (min 1.6s, max 5s)
   const [authReady, setAuthReady] = useState(false)
   const [profileReady, setProfileReady] = useState(false)
@@ -3310,7 +3314,7 @@ export default function App() {
 
   // Subscribe to Supabase realtime matches + messages and fire notifications
   useEffect(() => {
-    if (!user) return
+    if (!user || !realtimeAuthed) return
 
     // Unread counts now, and again whenever the app comes back on screen: a sleeping phone or a suspended
     // Home Screen app misses realtime messages, and chats may have been read on another device.
@@ -3371,7 +3375,7 @@ export default function App() {
       supabase.removeChannel(likeSub)
       supabase.removeChannel(msgSub)
     }
-  }, [user])
+  }, [user, realtimeAuthed])
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null)
   // Location permission state (drives the "location is blocked" help) and Go Live mode
   const [locStatus, setLocStatus] = useState<LocStatus>('pending')
@@ -3435,7 +3439,7 @@ export default function App() {
   }, [user, isGhost])
 
   // ── Pulse Rooms (shared: stored in Supabase, visible to every signed-in session) ──
-  const pulse = usePulseRooms(user?.id ?? null, myProfile, showError)
+  const pulse = usePulseRooms(realtimeAuthed ? user?.id ?? null : null, myProfile, showError)
   const pulseRooms = pulse.rooms
   const activePulseRoom = pulse.active
 
@@ -3492,14 +3496,21 @@ export default function App() {
 
   // Auth
   useEffect(() => {
+    const applySession = (session: Session | null) => {
+      setUser(session?.user ?? null)
+      const token = session?.access_token ?? null
+      if (!token) { setRealtimeAuthed(false); return }
+      // Hand the token to the socket before any channel joins, so joins run as this user
+      void supabase.realtime.setAuth(token).then(() => setRealtimeAuthed(true))
+    }
     supabase.auth.getSession()
       .then(({ data: { session } }) => {
-        setUser(session?.user ?? null)
+        applySession(session)
         if (!session?.user) setProfileReady(true)
       })
       .catch(() => setProfileReady(true))
       .finally(() => setAuthReady(true))
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) => setUser(session?.user ?? null))
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) => applySession(session))
     return () => subscription.unsubscribe()
   }, [])
 

@@ -33,6 +33,8 @@ export class FakeBackend {
   tables: Record<string, Row[]> = {}
   files = new Map<string, { bytes: Buffer; type: string }>() // "bucket/path"
   rpcCalls: { name: string; args: any; user: string | null }[] = []
+  /** Table reads and writes with the token each one carried, to check requests aren't sent as the public role. */
+  restCalls: { table: string; method: string; bearer: string | null }[] = []
   rpc: Record<string, (args: any, user: string | null) => unknown> = {}
 
   constructor() {
@@ -163,7 +165,10 @@ export class FakeBackend {
         if (url.pathname.startsWith('/auth/v1/')) return this.auth(route, req, url, () => current ?? (url.pathname.endsWith('/signup') ? user : null), u => { current = u })
         if (url.pathname.startsWith('/storage/v1/')) return this.storage(route, req, url)
         if (url.pathname.startsWith('/rest/v1/rpc/')) return this.callRpc(route, req, url, current?.id ?? null)
-        if (url.pathname.startsWith('/rest/v1/')) return this.rest(route, req, url)
+        if (url.pathname.startsWith('/rest/v1/')) {
+          this.restCalls.push({ table: url.pathname.slice('/rest/v1/'.length), method: req.method(), bearer: req.headers()['authorization']?.replace(/^Bearer /, '') ?? null })
+          return this.rest(route, req, url)
+        }
         if (url.pathname.startsWith('/functions/v1/')) return route.fulfill({ status: 200, json: {} })
         return route.fulfill({ status: 404, json: {} })
       } catch (e) {

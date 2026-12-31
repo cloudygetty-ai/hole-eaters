@@ -31,3 +31,16 @@ test('Pulse Rooms: a room one person starts is visible to others, and messages g
   await expect(host.page.getByText('right here')).toBeVisible()
   expect(backend.rpcCalls.some(c => c.name === 'join_pulse_room' && c.user === GUEST.id)).toBe(true)
 })
+
+// Dec 30: a room list read went out with only the public key and was refused. Reads wait for the user's session.
+test('Pulse Rooms: every room list read carries the member\'s own session', async ({ browser }) => {
+  const backend = new FakeBackend()
+  backend.addProfile({ id: GUEST.id, name: 'GuestTest' })
+  const guest = await openAs(browser, backend, GUEST, { stubMap: true })
+  await expect.poll(() => backend.restCalls.filter(c => c.table === 'pulse_rooms' && c.method === 'GET').length, { timeout: 45_000 }).toBeGreaterThan(0)
+  const subjects = backend.restCalls
+    .filter(c => c.table === 'pulse_rooms' && c.method === 'GET')
+    .map(c => { try { return JSON.parse(Buffer.from(c.bearer!.split('.')[1], 'base64url').toString()).sub ?? null } catch { return null } })
+  expect(subjects.every(s => s === GUEST.id)).toBe(true)
+  await guest.context.close()
+})
