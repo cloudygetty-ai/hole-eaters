@@ -29,22 +29,40 @@ function visitorId(): string | null {
   } catch { return null }
 }
 
-/** Count this visit once per tag per day. Fire-and-forget: tracking never blocks or breaks the page. */
-export function logPromoVisit(): void {
-  const src = srcFromUrl()
-  if (!src) return
+/** Sends one count for `tag` per browser per day. Fire-and-forget: tracking never blocks or breaks the page. */
+function countOncePerDay(tag: string): void {
   try {
-    localStorage.setItem(SRC_KEY, src)
     const today = new Date().toISOString().slice(0, 10)
-    const seenKey = `he_pv_${src}`
+    const seenKey = `he_pv_${tag}`
     if (localStorage.getItem(seenKey) === today) return
     const visitor = visitorId()
     if (!visitor) return
     fetch(`${SUPABASE_URL}/rest/v1/rpc/log_promo_visit`, {
       method: 'POST',
-      keepalive: true,
+      keepalive: true, // survives the navigation that a funnel step usually triggers
       headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
-      body: JSON.stringify({ p_src: src, p_visitor: visitor }),
+      body: JSON.stringify({ p_src: tag, p_visitor: visitor }),
     }).then(r => { if (r.ok) localStorage.setItem(seenKey, today) }).catch(() => {})
   } catch { /* storage blocked: skip */ }
+}
+
+/** Count this visit once per tag per day. */
+export function logPromoVisit(): void {
+  const src = srcFromUrl()
+  if (!src) return
+  try { localStorage.setItem(SRC_KEY, src) } catch { return }
+  countOncePerDay(src)
+}
+
+/**
+ * Funnel steps for tagged visitors, counted under "<tag>.<step>" (e.g. poster.tap) so Admin › Stats ›
+ * Promo sources shows how far each source's visitors get. Reuses log_promo_visit: no migration.
+ *   tap   — pressed "Open the map" on the landing
+ *   named — got past name + age in onboarding
+ * Signups are already counted per tag via profiles.signup_src.
+ */
+export type PromoStep = 'tap' | 'named'
+export function logPromoStep(step: PromoStep): void {
+  const src = storedSrc()
+  if (src) countOncePerDay(`${src.slice(0, 34)}.${step}`) // 34 + "." + 5 ≤ 40, the tag limit
 }

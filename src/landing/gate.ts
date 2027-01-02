@@ -1,10 +1,12 @@
-// Landing sign-in gate: go anonymous (primary), log in, sign up or reset password, then hand off to /app.
-// supabase-js loads only on first use so the landing stays light for visitors who just scroll.
+// Landing sign-in gate: open the map as a guest (primary), log in, sign up or reset password, then hand off to /app.
+// The guest path is a plain link: /app's onboarding creates the guest account after name + age, so the tap
+// never waits on supabase-js or the network. supabase-js loads only for the email form.
 // The client uses the default storage key (sb-<ref>-auth-token), so /app and boot.js pick up the session.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config/supabasePublic'
 import { attributionMeta } from '../lib/attribution'
+import { logPromoStep } from '../lib/promo'
 
 type Mode = 'login' | 'signup'
 type Field = 'email' | 'password' | null
@@ -34,12 +36,12 @@ export function initGate() {
   const form = $<HTMLFormElement>('gate-form')
   const submit = $<HTMLButtonElement>('gate-submit')
   const msg = $<HTMLParagraphElement>('gate-msg')
-  const anonMsg = $<HTMLParagraphElement>('gate-anon-msg')
   const switchBtn = $<HTMLButtonElement>('gate-switch')
   const switchQ = $<HTMLSpanElement>('gate-switch-q')
   const forgot = $<HTMLButtonElement>('gate-forgot')
-  const anon = $<HTMLButtonElement>('gate-anon')
-  if (!form || !submit || !msg || !anonMsg || !switchBtn || !switchQ || !forgot || !anon) return
+  const anon = $<HTMLAnchorElement>('gate-anon')
+  const have = $<HTMLButtonElement>('gate-have')
+  if (!form || !submit || !msg || !switchBtn || !switchQ || !forgot || !anon) return
 
   const email = form.elements.namedItem('email') as HTMLInputElement
   const password = form.elements.namedItem('password') as HTMLInputElement
@@ -54,14 +56,12 @@ export function initGate() {
     msg.textContent = text; msg.classList.toggle('ok', ok); msg.hidden = !text
     mark(text && !ok ? field : null)
   }
-  const sayAnon = (text: string) => { anonMsg.textContent = text; anonMsg.hidden = !text }
-  const busy = (on: boolean) => { submit.disabled = on; anon.disabled = on; forgot.disabled = on }
+  const busy = (on: boolean) => { submit.disabled = on; forgot.disabled = on }
   const enterApp = () => location.replace('/app' + location.search)
 
   // Warm the auth chunk as soon as the visitor shows intent.
   const warm = () => { void getClient() }
   form.addEventListener('focusin', warm, { once: true })
-  anon.addEventListener('pointerdown', warm, { once: true })
   email.addEventListener('input', () => email.removeAttribute('aria-invalid'))
   password.addEventListener('input', () => password.removeAttribute('aria-invalid'))
 
@@ -116,17 +116,13 @@ export function initGate() {
     }
   })
 
-  anon.addEventListener('click', async () => {
-    busy(true); sayAnon('')
-    try {
-      const sb = await getClient()
-      const { error } = await sb.auth.signInAnonymously({ options: { data: attributionMeta() } })
-      if (error) return sayAnon(friendly(error.message, mode))
-      enterApp()
-    } catch {
-      sayAnon('No connection. Check your signal and try again.')
-    } finally {
-      busy(false)
-    }
+  // Keep ?src / utm on the way in (boot.js has already stored them, so a tap before this runs still counts).
+  anon.href = '/app' + location.search
+  anon.addEventListener('click', () => logPromoStep('tap'))
+
+  have?.addEventListener('click', () => {
+    document.documentElement.classList.remove('from-promo')
+    have.hidden = true
+    email.focus()
   })
 }
