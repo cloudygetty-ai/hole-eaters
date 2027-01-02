@@ -49,14 +49,36 @@ begin
   begin insert into storage.objects(bucket_id, name, owner) values ('media', b || '/x.png', a); perform pg_temp.check(false, 'uploaded into other folder'); exception when others then perform pg_temp.check(true, 'media upload only into own folder'); end;
   select x.distance_meters into dm from nearby_users(40.74843, -73.98571, 5000) x where x.id = b;
   perform pg_temp.check(dm >= 100 and dm::int % 100 = 0, 'distances coarse (no triangulation)');
+  select count(*) into n from profiles where id = b; perform pg_temp.check(n = 1, 'members can read a visible profile');
   insert into blocks(blocked) values (c);
+  select count(*) into n from profiles where id = c; perform pg_temp.check(n = 0, 'people you block are not readable');
+  select count(*) into n from my_blocked_people() x where x.id = c; perform pg_temp.check(n = 1, 'blocked list still has a name');
   perform pg_temp.as_admin_db();
 
   -- ── C (blocked by A) ──
   perform pg_temp.as_user(c);
+  select count(*) into n from profiles where id = a; perform pg_temp.check(n = 0, 'blocker profile not readable by blocked user');
   begin insert into likes(from_user, to_user) values (c, a); perform pg_temp.check(false, 'blocked user liked'); exception when others then perform pg_temp.check(true, 'blocked user cannot like'); end;
   select count(*) into n from nearby_users(40.74843, -73.98571, 5000) x where x.id = a; perform pg_temp.check(n = 0, 'blocker hidden from blocked user');
   select count(*) into n from storage.objects where bucket_id = 'chat' and name like mab || '/%'; perform pg_temp.check(n = 0, 'outsider cannot see chat files');
+  perform pg_temp.as_admin_db();
+
+  -- ── Ranges use the blurred square, never the real position ──
+  perform pg_temp.check(
+    in_blurred_range(st_makepoint(-73.98571, 40.74843)::geography, '{}', 40.7555, -73.985, 700)
+    = in_blurred_range(st_makepoint(-73.98401, 40.74999)::geography, '{}', 40.7555, -73.985, 700)
+    and not has_function_privilege('authenticated', 'public.in_blurred_range(geography, jsonb, double precision, double precision, integer)', 'execute'),
+    'range search cannot pinpoint anyone');
+
+  -- ── C goes ghost: strangers can't read the profile or open a chat to unmask it ──
+  delete from blocks where blocker = a and blocked = c;
+  delete from matches where user_a = least(b, c) and user_b = greatest(b, c);
+  delete from likes where from_user = c and to_user = b;
+  delete from profile_views where viewer_id = c and viewed_id = b;
+  update profiles set ghost = true where id = c;
+  perform pg_temp.as_user(b);
+  select count(*) into n from profiles where id = c; perform pg_temp.check(n = 0, 'ghosts are not readable by strangers');
+  begin insert into matches(user_a, user_b) values (least(b, c), greatest(b, c)); perform pg_temp.check(false, 'stranger opened a chat with a ghost'); exception when insufficient_privilege then perform pg_temp.check(true, 'strangers cannot open a chat with a ghost'); end;
   perform pg_temp.as_admin_db();
 
   -- ── Ban B ──

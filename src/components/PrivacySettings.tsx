@@ -127,7 +127,7 @@ export function PrivacySettings({ theme: t, privacy, notifyPreviews, ghost, bloc
         </button>
       </div>
       {pinSheet && <PinSetup theme={t} onDone={() => { setPinSheet(false); setLocked(lockEnabled()) }} />}
-      {blockedSheet && <BlockedPeople theme={t} ids={blockedIds} onUnblock={onUnblock} onBlock={onBlock} onClose={() => setBlockedSheet(false)} />}
+      {blockedSheet && <BlockedPeople theme={t} onUnblock={onUnblock} onBlock={onBlock} onClose={() => setBlockedSheet(false)} />}
       {deleteSheet && <DeleteAccountSheet theme={t} onDeleted={onDeleted} onCancel={() => setDeleteSheet(false)} />}
     </div>
   )

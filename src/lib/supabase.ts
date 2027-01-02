@@ -318,10 +318,9 @@ export async function getBlockedIds(): Promise<string[] | null> {
 export async function unblockUser(blocked: string) {
   return supabase.from('blocks').delete().eq('blocked', blocked)
 }
-// Names and faces for the Blocked people list (profiles are readable by any member)
-export async function getProfileCards(ids: string[]) {
-  if (!ids.length) return { data: [] as Pick<Profile, 'id' | 'name' | 'emoji' | 'color' | 'photo_url'>[], error: null }
-  const { data, error } = await supabase.from('profiles').select('id,name,emoji,color,photo_url').in('id', ids)
+// Names and faces for the Blocked people list. Blocking hides the profile itself, so this has its own function.
+export async function getBlockedPeople() {
+  const { data, error } = await supabase.rpc('my_blocked_people')
   return { data: (data ?? []) as Pick<Profile, 'id' | 'name' | 'emoji' | 'color' | 'photo_url'>[], error }
 }
 

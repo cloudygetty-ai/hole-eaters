@@ -16,6 +16,10 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 )
 
+// Older versions cached private API responses here; the worker no longer does.
+// TODO[P2] remove after March 2027, once installed apps have updated.
+if ('caches' in window) caches.delete('supabase-cache').catch(() => {})
+
 // Register service worker
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
