@@ -48,12 +48,8 @@ export default defineConfig({
         // Workbox matches path + query, so /app?tab=inbox (notification taps, Home Screen shortcuts) needs the `\?`.
         navigateFallback: '/app.html',
         navigateFallbackAllowlist: [/^\/app(\/|\?|$)/],
+        // Never cache Supabase responses: profiles and chats would stay on the phone after signing out.
         runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/xebwdvtaivqjwbwbzdpv\.supabase\.co\/.*/i,
-            handler: 'NetworkFirst',
-            options: { cacheName: 'supabase-cache', expiration: { maxEntries: 50, maxAgeSeconds: 300 } },
-          },
           {
             urlPattern: /\/stickers\/[^/]+\.webp$/,
             handler: 'CacheFirst',

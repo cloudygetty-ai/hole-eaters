@@ -41,6 +41,7 @@ export class FakeBackend {
         .map(p => ({ ...p, location: p.location ?? { lat: 40.749, lng: -73.985 }, distance_meters: 300 })),
       update_user_location: (a) => { const p = this.t('profiles').find(x => x.id === a.user_id); if (p) p.location = { lat: a.lat, lng: a.lng }; return null },
       is_admin: () => false,
+      my_blocked_people: (_a, user) => this.t('profiles').filter(p => this.t('blocks').some(b => b.blocker === user && b.blocked === p.id)),
       my_invite_stats: () => null,
       claim_referral: () => false,
       get_review_summary: (a, user) => {

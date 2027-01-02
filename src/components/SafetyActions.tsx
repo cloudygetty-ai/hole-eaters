@@ -1,7 +1,7 @@
 import { useBackClose } from '../lib/backStack'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { submitReport, reportAnonPost, getProfileCards, type Profile, type ReportReason } from '../lib/supabase'
+import { submitReport, reportAnonPost, getBlockedPeople, type Profile, type ReportReason } from '../lib/supabase'
 import { MediaImg } from './Media'
 
 // Report, Block and Unblock, shared by profiles, 1:1 chats, The Buffet and Pulse Rooms.
@@ -187,8 +187,8 @@ export function AnonPostSheet({ theme: t, myId, kind, postId, label, quote, onHi
 type Card = Pick<Profile, 'id' | 'name' | 'emoji' | 'color' | 'photo_url'>
 
 /** Everyone you've blocked, with Unblock (and Block again, in case of a slip). */
-export function BlockedPeople({ theme: t, ids, onUnblock, onBlock, onClose }: {
-  theme: SafetyTheme; ids: string[]; onUnblock: (id: string) => Promise<boolean>; onBlock: (id: string) => void; onClose: () => void
+export function BlockedPeople({ theme: t, onUnblock, onBlock, onClose }: {
+  theme: SafetyTheme; onUnblock: (id: string) => Promise<boolean>; onBlock: (id: string) => void; onClose: () => void
 }) {
   useBackClose(onClose)
   // The list is read once when the sheet opens, so rows stay put (as "Unblocked") after a tap
@@ -197,17 +197,16 @@ export function BlockedPeople({ theme: t, ids, onUnblock, onBlock, onClose }: {
   const [unblocked, setUnblocked] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
-  const [initialIds] = useState(ids)
 
   useEffect(() => {
     let live = true
-    getProfileCards(initialIds).then(({ data, error }) => {
+    getBlockedPeople().then(({ data, error }) => {
       if (!live) return
       if (error) { setLoadFailed(true); return }
       setCards([...data].sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '')))
     })
     return () => { live = false }
-  }, [initialIds])
+  }, [])
 
   const unblock = async (id: string) => {
     setBusy(id); setFailed(null)
